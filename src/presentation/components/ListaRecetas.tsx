@@ -288,7 +288,7 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
                 setBusqueda('');
                 setCategoriaSeleccionada('Todas');
               }}
-              className="mt-4 px-3.5 py-2 text-xs font-semibold rounded-lg bg-stone-100 dark:bg-[#2E2925] hover:bg-stone-200 dark:hover:bg-[#3A332E] active:bg-stone-300 text-stone-800 dark:text-[#F5F2E4] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro cursor-pointer"
+              className="mt-4 px-3.5 py-2 text-xs font-semibold rounded-lg bg-stone-100 dark:bg-[#2E2925] hover:bg-stone-200 dark:hover:bg-[#3A332E] active:bg-stone-300 dark:active:bg-[#4A413B] active:scale-[0.98] text-stone-800 dark:text-[#F5F2E4] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               Limpiar filtros
             </button>
@@ -296,7 +296,7 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
             <button
               type="button"
               onClick={onAbrirNuevoModal}
-              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-bold rounded-lg bg-marca-tomate hover:bg-marca-tomate/90 active:bg-[#9f1f13] text-white shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-2 active:scale-95 cursor-pointer"
+              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-bold rounded-lg bg-marca-tomate hover:bg-marca-tomate/90 active:bg-[#9f1f13] text-white shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#24201D] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -475,7 +475,7 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
                       type="button"
                       onClick={() => toggleExpandir(producto.id)}
                       aria-expanded={expandida}
-                      className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-semibold text-marca-canela dark:text-marca-canelaClaro hover:text-stone-900 dark:hover:text-[#F5F2E4] active:opacity-80 px-1.5 py-1 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro cursor-pointer"
+                      className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-semibold text-marca-canela dark:text-marca-canelaClaro hover:text-stone-900 dark:hover:text-[#F5F2E4] active:opacity-80 px-1.5 py-1 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         className={`w-4 h-4 transition-transform duration-150 ${expandida ? 'rotate-90' : ''}`}
