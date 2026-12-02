@@ -29,10 +29,17 @@ export const ModalEditarMetaMensual: React.FC<ModalEditarMetaMensualProps> = ({
   const modalRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const ultimoFocoActivoRef = useRef<HTMLElement | null>(null);
+  const abiertoPrevioRef = useRef(false);
+  const onCerrarRef = useRef(onCerrar);
 
-  // Inicialización y guardado del elemento con foco previo
   useEffect(() => {
-    if (abierto) {
+    onCerrarRef.current = onCerrar;
+  }, [onCerrar]);
+
+  // Inicialización solo al abrir (false -> true) y restauración de foco al cerrar
+  useEffect(() => {
+    if (abierto && !abiertoPrevioRef.current) {
+      abiertoPrevioRef.current = true;
       ultimoFocoActivoRef.current = document.activeElement as HTMLElement | null;
       setMontoTexto(valorActual > 0 ? valorActual.toString() : '300000');
       setAplicarComoDefault(false);
@@ -42,8 +49,9 @@ export const ModalEditarMetaMensual: React.FC<ModalEditarMetaMensualProps> = ({
         inputRef.current?.select();
       }, 60);
       return () => clearTimeout(timer);
-    } else {
-      // Restauración de foco al cerrar
+    }
+    if (!abierto && abiertoPrevioRef.current) {
+      abiertoPrevioRef.current = false;
       if (ultimoFocoActivoRef.current && typeof ultimoFocoActivoRef.current.focus === 'function') {
         ultimoFocoActivoRef.current.focus();
       }
@@ -58,7 +66,7 @@ export const ModalEditarMetaMensual: React.FC<ModalEditarMetaMensualProps> = ({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
-        onCerrar();
+        onCerrarRef.current();
         return;
       }
 
@@ -88,7 +96,7 @@ export const ModalEditarMetaMensual: React.FC<ModalEditarMetaMensualProps> = ({
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [abierto, onCerrar]);
+  }, [abierto]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

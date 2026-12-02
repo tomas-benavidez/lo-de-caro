@@ -15,6 +15,7 @@ import {
   calcularMargenGanancia,
   clasificarMargen,
 } from '../../domain/services/calculadorCostos.ts';
+import { useBorradorFormulario } from '../hooks/useBorradorFormulario.ts';
 import { Boton } from './Boton.tsx';
 
 export interface ModalRecetaProps {
@@ -27,6 +28,15 @@ export interface ModalRecetaProps {
   productoAEditar?: Producto | null;
   materiasPrimas: MateriaPrima[];
   gastoFijoPorcion?: number;
+}
+
+interface BorradorReceta {
+  nombre: string;
+  categoria: CategoriaProducto;
+  unidadVenta: UnidadVenta;
+  precioLista: string;
+  stockMinimo: string;
+  ingredientes: IngredienteFormItem[];
 }
 
 const CATEGORIAS_PRODUCTO: CategoriaProducto[] = [
@@ -78,52 +88,158 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
 
   const [guardando, setGuardando] = useState(false);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
+  const [claveInicializada, setClaveInicializada] = useState<string | null>(null);
 
   const primerInputRef = useRef<HTMLInputElement>(null);
+  const onCerrarRef = useRef(onCerrar);
+  const snapshotInicialRef = useRef<string>('');
   const esEdicion = Boolean(productoAEditar);
+
+  const productoId = productoAEditar?.id ?? null;
+  const claveBorrador = `receta_${productoId || 'nuevo'}`;
+  const {
+    borradorRestaurado,
+    leerBorrador,
+    guardarBorrador,
+    limpiarBorrador,
+    marcarBorradorRestaurado,
+  } = useBorradorFormulario<BorradorReceta>(claveBorrador);
+
+  useEffect(() => {
+    onCerrarRef.current = onCerrar;
+  }, [onCerrar]);
+
+  const handleCerrarYLimpiar = () => {
+    if (guardando) return;
+    limpiarBorrador();
+    onCerrarRef.current();
+  };
+
+  const handleCerrarYLimpiarRef = useRef(handleCerrarYLimpiar);
+  useEffect(() => {
+    handleCerrarYLimpiarRef.current = handleCerrarYLimpiar;
+  });
 
   // Inicialización de campos solo al abrir o cambiar de producto a editar
   useEffect(() => {
-    if (abierto) {
-      setErrorValidacion(null);
-      setCantidadIngrediente('');
-
-      if (productoAEditar) {
-        setNombre(productoAEditar.nombre);
-        setCategoria(productoAEditar.categoria);
-        setUnidadVenta(productoAEditar.unidadVenta);
-        setPrecioLista(productoAEditar.precioLista.toString());
-        setStockMinimo(productoAEditar.stockMinimo.toString());
-        setIngredientes(
-          productoAEditar.ingredientes.map((i) => ({
-            materiaPrimaId: i.materiaPrimaId,
-            cantidad: i.cantidad,
-          }))
-        );
-      } else {
-        setNombre('');
-        setCategoria('Pastas Rellenas');
-        setUnidadVenta('Porcion');
-        setPrecioLista('');
-        setStockMinimo('5');
-        setIngredientes([]);
-      }
-
-      setTimeout(() => primerInputRef.current?.focus(), 50);
+    if (!abierto) {
+      setClaveInicializada(null);
+      marcarBorradorRestaurado(false);
+      return;
     }
-  }, [abierto, productoAEditar?.id]);
+
+    if (claveInicializada === claveBorrador) return;
+
+    const borrador = leerBorrador();
+    const iniciales: BorradorReceta = borrador ?? (
+      productoAEditar
+        ? {
+            nombre: productoAEditar.nombre,
+            categoria: productoAEditar.categoria,
+            unidadVenta: productoAEditar.unidadVenta,
+            precioLista: productoAEditar.precioLista.toString(),
+            stockMinimo: productoAEditar.stockMinimo.toString(),
+            ingredientes: productoAEditar.ingredientes.map((i) => ({
+              materiaPrimaId: i.materiaPrimaId,
+              cantidad: i.cantidad,
+            })),
+          }
+        : {
+            nombre: '',
+            categoria: 'Pastas Rellenas',
+            unidadVenta: 'Porcion',
+            precioLista: '',
+            stockMinimo: '5',
+            ingredientes: [],
+          }
+    );
+
+    setErrorValidacion(null);
+    setCantidadIngrediente('');
+    setNombre(iniciales.nombre);
+    setCategoria(iniciales.categoria);
+    setUnidadVenta(iniciales.unidadVenta);
+    setPrecioLista(iniciales.precioLista);
+    setStockMinimo(iniciales.stockMinimo);
+    setIngredientes(iniciales.ingredientes);
+    marcarBorradorRestaurado(Boolean(borrador));
+    snapshotInicialRef.current = JSON.stringify(iniciales);
+    setClaveInicializada(claveBorrador);
+
+    const timer = setTimeout(() => primerInputRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, [abierto, productoId, claveInicializada, claveBorrador, leerBorrador, marcarBorradorRestaurado, productoAEditar]);
+
+  // Persistir borrador mientras el usuario edita
+  useEffect(() => {
+    if (!abierto || claveInicializada !== claveBorrador) return;
+    const actual: BorradorReceta = {
+      nombre,
+      categoria,
+      unidadVenta,
+      precioLista,
+      stockMinimo,
+      ingredientes,
+    };
+    if (JSON.stringify(actual) === snapshotInicialRef.current) return;
+    guardarBorrador(actual);
+  }, [
+    abierto,
+    claveInicializada,
+    claveBorrador,
+    nombre,
+    categoria,
+    unidadVenta,
+    precioLista,
+    stockMinimo,
+    ingredientes,
+    guardarBorrador,
+  ]);
 
   // Manejo accesible de tecla Escape para cerrar modal
   useEffect(() => {
     if (!abierto) return;
     const manejarKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !guardando) {
-        onCerrar();
+        handleCerrarYLimpiarRef.current();
       }
     };
     window.addEventListener('keydown', manejarKeyDown);
     return () => window.removeEventListener('keydown', manejarKeyDown);
-  }, [abierto, guardando, onCerrar]);
+  }, [abierto, guardando]);
+
+  const handleDescartarBorrador = () => {
+    limpiarBorrador();
+    const defaults: BorradorReceta = productoAEditar
+      ? {
+          nombre: productoAEditar.nombre,
+          categoria: productoAEditar.categoria,
+          unidadVenta: productoAEditar.unidadVenta,
+          precioLista: productoAEditar.precioLista.toString(),
+          stockMinimo: productoAEditar.stockMinimo.toString(),
+          ingredientes: productoAEditar.ingredientes.map((i) => ({
+            materiaPrimaId: i.materiaPrimaId,
+            cantidad: i.cantidad,
+          })),
+        }
+      : {
+          nombre: '',
+          categoria: 'Pastas Rellenas',
+          unidadVenta: 'Porcion',
+          precioLista: '',
+          stockMinimo: '5',
+          ingredientes: [],
+        };
+    setNombre(defaults.nombre);
+    setCategoria(defaults.categoria);
+    setUnidadVenta(defaults.unidadVenta);
+    setPrecioLista(defaults.precioLista);
+    setStockMinimo(defaults.stockMinimo);
+    setIngredientes(defaults.ingredientes);
+    setErrorValidacion(null);
+    snapshotInicialRef.current = JSON.stringify(defaults);
+    primerInputRef.current?.focus();
+  };
 
   // Sincronizar insumo seleccionado por defecto cuando llegan las materias primas
   useEffect(() => {
@@ -280,7 +396,8 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
           cantidad: i.cantidad,
         }))
       );
-      onCerrar();
+      limpiarBorrador();
+      onCerrarRef.current();
     } catch (err) {
       const mensaje = err instanceof Error ? err.message : 'Error al guardar la receta.';
       setErrorValidacion(mensaje);
@@ -296,7 +413,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
       aria-modal="true"
       aria-labelledby="modal-receta-titulo"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !guardando) onCerrar();
+        if (e.target === e.currentTarget && !guardando) handleCerrarYLimpiar();
       }}
     >
       <div
@@ -334,7 +451,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
 
           <button
             type="button"
-            onClick={onCerrar}
+            onClick={handleCerrarYLimpiar}
             disabled={guardando}
             aria-label="Cerrar modal"
             className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 active:bg-stone-200 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:pointer-events-none"
@@ -345,6 +462,20 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
 
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
+          {borradorRestaurado && (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-50 border border-amber-300/80 rounded-lg text-xs text-amber-900">
+              <span className="font-medium">Borrador restaurado</span>
+              <button
+                type="button"
+                onClick={handleDescartarBorrador}
+                disabled={guardando}
+                className="px-2 py-0.5 rounded font-semibold text-marca-tomate bg-white border border-marca-tomate/30 hover:bg-red-50 active:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Descartar
+              </button>
+            </div>
+          )}
+
           {errorValidacion && (
             <div
               role="alert"
@@ -490,7 +621,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
                       disabled={guardando}
                       value={materiaSeleccionadaId}
                       onChange={(e) => setMateriaSeleccionadaId(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-xs rounded-md bg-white text-stone-900 border border-stone-300 transition-colors duration-150 hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50"
+                      className="w-full px-2.5 py-1.5 text-xs rounded-md bg-white text-stone-900 border border-stone-300 transition-colors duration-150 hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed"
                     >
                       {materiasPrimas.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -520,7 +651,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
                           }
                         }}
                         placeholder={placeholderCantidad}
-                        className="w-full px-2.5 py-1.5 text-xs rounded-md bg-white text-stone-900 border border-stone-300 placeholder-stone-400 transition-colors duration-150 hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50"
+                        className="w-full px-2.5 py-1.5 text-xs rounded-md bg-white text-stone-900 border border-stone-300 placeholder-stone-400 transition-colors duration-150 hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed"
                       />
                       <Boton
                         type="button"
@@ -647,7 +778,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
               variante="cancelar"
               tamano="mediano"
               disabled={guardando}
-              onClick={onCerrar}
+              onClick={handleCerrarYLimpiar}
               className="w-full sm:w-auto"
             >
               Cancelar
