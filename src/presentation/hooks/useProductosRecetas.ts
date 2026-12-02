@@ -58,19 +58,12 @@ export function useProductosRecetas(
       producto: NuevoProductoInput,
       ingredientes: NuevoIngredienteRecetaInput[]
     ): Promise<Producto> => {
-      setError(null);
-      try {
-        const nuevo = await repositorio.crear(producto, ingredientes);
-        setProductos((previos) => {
-          const actualizados = [...previos, nuevo];
-          return actualizados.sort((a, b) => a.nombre.localeCompare(b.nombre));
-        });
-        return nuevo;
-      } catch (err) {
-        const mensaje = err instanceof Error ? err.message : 'Error al crear la receta del producto';
-        setError(mensaje);
-        throw err;
-      }
+      const nuevo = await repositorio.crear(producto, ingredientes);
+      setProductos((previos) => {
+        const actualizados = [...previos, nuevo];
+        return actualizados.sort((a, b) => a.nombre.localeCompare(b.nombre));
+      });
+      return nuevo;
     },
     [repositorio]
   );
@@ -81,53 +74,32 @@ export function useProductosRecetas(
       producto: Partial<NuevoProductoInput>,
       ingredientes?: NuevoIngredienteRecetaInput[]
     ): Promise<Producto> => {
-      setError(null);
-      try {
-        const actualizado = await repositorio.actualizar(id, producto, ingredientes);
-        setProductos((previos) => {
-          const actualizados = previos.map((item) => (item.id === id ? actualizado : item));
-          return actualizados.sort((a, b) => a.nombre.localeCompare(b.nombre));
-        });
-        return actualizado;
-      } catch (err) {
-        const mensaje = err instanceof Error ? err.message : 'Error al actualizar la receta del producto';
-        setError(mensaje);
-        throw err;
-      }
+      const actualizado = await repositorio.actualizar(id, producto, ingredientes);
+      setProductos((previos) => {
+        const actualizados = previos.map((item) => (item.id === id ? actualizado : item));
+        return actualizados.sort((a, b) => a.nombre.localeCompare(b.nombre));
+      });
+      return actualizado;
     },
     [repositorio]
   );
 
   const ajustarStockProducto = useCallback(
     async (id: string, input: AjusteStockProductoInput): Promise<Producto> => {
-      setError(null);
-      try {
-        const actualizado = await repositorio.ajustarStock(id, input);
-        setProductos((previos) => {
-          const actualizados = previos.map((item) => (item.id === id ? actualizado : item));
-          return actualizados.sort((a, b) => a.nombre.localeCompare(b.nombre));
-        });
-        return actualizado;
-      } catch (err) {
-        const mensaje = err instanceof Error ? err.message : 'Error al ajustar stock del producto';
-        setError(mensaje);
-        throw err;
-      }
+      const actualizado = await repositorio.ajustarStock(id, input);
+      setProductos((previos) => {
+        const actualizados = previos.map((item) => (item.id === id ? actualizado : item));
+        return actualizados.sort((a, b) => a.nombre.localeCompare(b.nombre));
+      });
+      return actualizado;
     },
     [repositorio]
   );
 
   const eliminarProductoReceta = useCallback(
     async (id: string): Promise<void> => {
-      setError(null);
-      try {
-        await repositorio.eliminar(id);
-        setProductos((previos) => previos.filter((item) => item.id !== id));
-      } catch (err) {
-        const mensaje = err instanceof Error ? err.message : 'Error al eliminar el producto';
-        setError(mensaje);
-        throw err;
-      }
+      await repositorio.eliminar(id);
+      setProductos((previos) => previos.filter((item) => item.id !== id));
     },
     [repositorio]
   );

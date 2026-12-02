@@ -1,7 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import { Venta } from '../../domain/models/venta.ts';
 import { Gasto } from '../../domain/models/gasto.ts';
-import { configuracionRepositorio } from '../../infrastructure/repositories/configuracionRepositorio.ts';
+import { PagoCliente } from '../../domain/models/cliente.ts';
+import { obtenerMesActualLocal } from '../../domain/utils/fechas.ts';
+import {
+  configuracionRepositorio,
+  ConfiguracionNegocio,
+  META_MENSUAL_DEFAULT,
+  obtenerMetaParaPeriodo,
+} from '../../infrastructure/repositories/configuracionRepositorio.ts';
 import {
   obtenerMesesDisponibles,
   formatearMesLegible,
@@ -12,6 +19,9 @@ import { ModalEditarMetaMensual } from './ModalEditarMetaMensual.tsx';
 export interface TableroFinanzasProps {
   ventas: Venta[];
   gastos: Gasto[];
+  pagosClientes?: PagoCliente[];
+  configuracion?: ConfiguracionNegocio;
+  onGuardarMetaMensual?: (mes: string, monto: number) => Promise<void> | void;
 }
 
 /**
@@ -23,24 +33,39 @@ export interface TableroFinanzasProps {
  * y edición accesible, métricas de desempeño (ticket promedio, viandas/porciones despachadas, margen),
  * ranking estilizado de platos estrella con barras proporcionales, y elementos ilustrados de marca.
  */
-export const TableroFinanzas: React.FC<TableroFinanzasProps> = ({ ventas, gastos }) => {
-  const mesActualDelSistema = useMemo(() => new Date().toISOString().slice(0, 7), []);
+export const TableroFinanzas: React.FC<TableroFinanzasProps> = ({
+  ventas,
+  gastos,
+  pagosClientes = [],
+  configuracion,
+  onGuardarMetaMensual,
+}) => {
+  const mesActualDelSistema = useMemo(() => obtenerMesActualLocal(), []);
 
-  // Metas personalizadas guardadas por mes
-  const metasPorMes = useMemo(() => configuracionRepositorio.obtenerMetasPorMes(), []);
+  const configActual: ConfiguracionNegocio = useMemo(
+    () =>
+      configuracion ?? {
+        gastoFijoPorcion: 0,
+        metaMensualDefault: META_MENSUAL_DEFAULT,
+        metasMensuales: {},
+      },
+    [configuracion]
+  );
 
   // Generar meses recientes (mes actual + últimos 5 meses)
   const mesesRecientes = useMemo(() => {
     const lista: string[] = [];
-    const base = new Date();
+    const [anioBaseStr, mesBaseStr] = mesActualDelSistema.split('-');
+    const anioBase = Number(anioBaseStr) || new Date().getFullYear();
+    const mesBase = (Number(mesBaseStr) || 1) - 1;
     for (let i = 0; i < 6; i++) {
-      const d = new Date(base.getFullYear(), base.getMonth() - i, 1);
+      const d = new Date(anioBase, mesBase - i, 1);
       const yyyy = d.getFullYear();
       const mm = String(d.getMonth() + 1).padStart(2, '0');
       lista.push(`${yyyy}-${mm}`);
     }
     return lista;
-  }, []);
+  }, [mesActualDelSistema]);
 
   // Lista de meses disponibles ordenada descendentemente
   const mesesDisponibles = useMemo(
@@ -49,44 +74,56 @@ export const TableroFinanzas: React.FC<TableroFinanzasProps> = ({ ventas, gastos
         ventas,
         gastos,
         mesActualDelSistema,
-        [...Object.keys(metasPorMes), ...mesesRecientes]
+        [...Object.keys(configActual.metasMensuales), ...mesesRecientes],
+        pagosClientes
       ),
-    [ventas, gastos, mesActualDelSistema, metasPorMes, mesesRecientes]
+    [ventas, gastos, mesActualDelSistema, configActual.metasMensuales, mesesRecientes, pagosClientes]
   );
 
   // Período activo: por defecto el mes en curso
   const [periodoSeleccionado, setPeriodoSeleccionado] = useState<string>(mesActualDelSistema);
 
-  // Meta editable persistida en almacenamiento resiliente
-  const [metaRetiro, setMetaRetiro] = useState<number>(() =>
-    configuracionRepositorio.obtenerMetaMensual(mesActualDelSistema)
+  const metaRetiro = useMemo(
+    () => obtenerMetaParaPeriodo(configActual, periodoSeleccionado),
+    [configActual, periodoSeleccionado]
   );
 
   const [modalEditarMetaAbierto, setModalEditarMetaAbierto] = useState(false);
 
-  // Al cambiar el período, recargar la meta correspondiente
   const handleCambiarPeriodo = (nuevoPeriodo: string) => {
     setPeriodoSeleccionado(nuevoPeriodo);
-    const metaDelPeriodo = configuracionRepositorio.obtenerMetaMensual(nuevoPeriodo);
-    setMetaRetiro(metaDelPeriodo);
   };
 
-  const handleGuardarNuevaMeta = (
+  const handleGuardarNuevaMeta = async (
     nuevoMonto: number,
     periodo: string,
     guardarComoDefault?: boolean
   ) => {
-    configuracionRepositorio.guardarMetaMensual(nuevoMonto, periodo);
-    if (guardarComoDefault && periodo !== 'TODOS') {
-      configuracionRepositorio.guardarMetaMensual(nuevoMonto, 'TODOS');
+    if (onGuardarMetaMensual) {
+      await onGuardarMetaMensual(periodo, nuevoMonto);
+      if (guardarComoDefault && periodo !== 'TODOS') {
+        await onGuardarMetaMensual('TODOS', nuevoMonto);
+      }
+      return;
     }
-    setMetaRetiro(nuevoMonto);
+
+    await configuracionRepositorio.guardarMetaMensual(periodo, nuevoMonto);
+    if (guardarComoDefault && periodo !== 'TODOS') {
+      await configuracionRepositorio.guardarMetaMensual('TODOS', nuevoMonto);
+    }
   };
 
   // Resumen financiero recalculado en vivo según el período seleccionado
   const resumen = useMemo(
-    () => calcularResumenFinancieroPeriodo(ventas, gastos, periodoSeleccionado, metaRetiro),
-    [ventas, gastos, periodoSeleccionado, metaRetiro]
+    () =>
+      calcularResumenFinancieroPeriodo(
+        ventas,
+        gastos,
+        periodoSeleccionado,
+        metaRetiro,
+        pagosClientes
+      ),
+    [ventas, gastos, periodoSeleccionado, metaRetiro, pagosClientes]
   );
 
   const metaCumplida = resumen.metaRetiro > 0 && resumen.gananciaNeta >= resumen.metaRetiro;
@@ -135,7 +172,7 @@ export const TableroFinanzas: React.FC<TableroFinanzasProps> = ({ ventas, gastos
         </div>
 
         {/* Selector desplegable de mes en pastilla cálida */}
-        <div className="flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg p-1.5 shadow-2xs self-start md:self-auto">
+        <div className="flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg p-1.5 shadow-sm self-start md:self-auto">
           <label
             htmlFor="selector-periodo-finanzas"
             className="text-xs font-semibold text-stone-700 whitespace-nowrap pl-1"
@@ -164,7 +201,7 @@ export const TableroFinanzas: React.FC<TableroFinanzasProps> = ({ ventas, gastos
       </div>
 
       {/* Indicador de período activo */}
-      <div className="flex items-center justify-between text-xs text-stone-600 bg-white/80 backdrop-blur-sm px-3.5 py-2 rounded-lg border border-stone-200/60 shadow-2xs">
+      <div className="flex items-center justify-between text-xs text-stone-600 bg-white/80 backdrop-blur-sm px-3.5 py-2 rounded-lg border border-stone-200/60 shadow-sm">
         <div className="flex items-center gap-2">
           <span className="inline-block w-2.5 h-2.5 rounded-full bg-marca-canela animate-pulse" />
           <span>
@@ -291,7 +328,7 @@ export const TableroFinanzas: React.FC<TableroFinanzasProps> = ({ ventas, gastos
               type="button"
               onClick={() => setModalEditarMetaAbierto(true)}
               aria-label={`Editar meta mensual para ${resumen.etiquetaPeriodo}`}
-              className="inline-flex items-center justify-center font-semibold rounded-lg px-3 py-1.5 text-xs text-marca-canela border border-marca-canela/40 bg-white/90 hover:bg-marca-canela/10 hover:border-marca-canela active:bg-marca-canela/20 active:scale-[0.98] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:ring-offset-1 focus-visible:ring-offset-marca-beige disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-2xs"
+              className="inline-flex items-center justify-center font-semibold rounded-lg px-3 py-1.5 text-xs text-marca-canela border border-marca-canela/40 bg-white/90 hover:bg-marca-canela/10 hover:border-marca-canela active:bg-marca-canela/20 active:scale-[0.98] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:ring-offset-1 focus-visible:ring-offset-marca-beige disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm"
             >
               Editar meta
             </button>
@@ -434,7 +471,7 @@ export const TableroFinanzas: React.FC<TableroFinanzasProps> = ({ ventas, gastos
           ) : (
             <div className="space-y-2.5">
               {/* Destacado del Producto Más Vendido (#1) */}
-              <div className="p-3 bg-amber-50/90 border border-amber-200/80 rounded-xl flex items-center justify-between text-xs text-amber-950 shadow-2xs">
+              <div className="p-3 bg-amber-50/90 border border-amber-200/80 rounded-xl flex items-center justify-between text-xs text-amber-950 shadow-sm">
                 <div className="min-w-0 pr-2 space-y-0.5">
                   <div className="flex items-center gap-1.5 font-bold truncate">
                     <span>🏆 Plato Estrella:</span>
@@ -571,7 +608,7 @@ export const TableroFinanzas: React.FC<TableroFinanzasProps> = ({ ventas, gastos
       </div>
 
       {/* 5.f Sello Decorativo de Marca en el Pie */}
-      <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 sm:p-5 border border-stone-200/70 shadow-2xs flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
+      <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 sm:p-5 border border-stone-200/70 shadow-sm flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
         <img
           src="/personajes/Recurso 8.svg"
           alt="Sello de cocina artesanal Lo de Caro"

@@ -5,6 +5,7 @@ import {
   NuevoClienteInput,
   RegistroPagoClienteInput,
 } from '../../domain/models/cliente.ts';
+import { obtenerFechaHoyLocal } from '../../domain/utils/fechas.ts';
 
 export interface ClienteFila {
   id: string;
@@ -47,7 +48,7 @@ export class ClienteRepositorio {
       throw new Error(`Error al listar clientes: ${error.message}`);
     }
 
-    return (data || []).map(mapearFilaACliente);
+    return ((data || []) as ClienteFila[]).map(mapearFilaACliente);
   }
 
   /**
@@ -67,7 +68,7 @@ export class ClienteRepositorio {
       throw new Error(`Error al obtener cliente: ${error.message}`);
     }
 
-    return data ? mapearFilaACliente(data) : null;
+    return data ? mapearFilaACliente(data as ClienteFila) : null;
   }
 
   /**
@@ -93,52 +94,36 @@ export class ClienteRepositorio {
       throw new Error(`Error al crear cliente: ${error?.message || 'Error desconocido'}`);
     }
 
-    return mapearFilaACliente(data);
+    return mapearFilaACliente(data as ClienteFila);
   }
 
   /**
-   * Ajusta el saldo pendiente del cliente sumando o restando un delta.
-   * Evita saldos negativos.
-   */
-  async actualizarSaldo(clienteId: string, delta: number): Promise<Cliente> {
-    const { data: clienteActual, error: errorFetch } = await this.cliente
-      .from('clientes')
-      .select('*')
-      .eq('id', clienteId)
-      .single();
-
-    if (errorFetch || !clienteActual) {
-      throw new Error(
-        `Error al obtener cliente para actualizar saldo: ${errorFetch?.message || 'No encontrado'}`
-      );
-    }
-
-    const saldoActual = Number(clienteActual.saldo_pendiente || 0);
-    const nuevoSaldo = Math.max(0, Math.round((saldoActual + delta) * 100) / 100);
-
-    const { data: clienteActualizado, error: errorUpdate } = await this.cliente
-      .from('clientes')
-      .update({ saldo_pendiente: nuevoSaldo })
-      .eq('id', clienteId)
-      .select('*')
-      .single();
-
-    if (errorUpdate || !clienteActualizado) {
-      throw new Error(`Error al actualizar saldo del cliente: ${errorUpdate?.message || 'Fallo de actualización'}`);
-    }
-
-    return mapearFilaACliente(clienteActualizado);
-  }
-
-  /**
-   * Registra el pago o amortización de deuda de un cliente.
+   * Registra el pago o amortización de deuda delegando de forma atómica a `cobrar_deuda_cliente`.
    */
   async registrarPagoDeuda(input: RegistroPagoClienteInput): Promise<Cliente> {
     const montoLimpio = Math.round(Number(input.monto) * 100) / 100;
-    if (isNaN(montoLimpio) || montoLimpio <= 0) {
+    if (!Number.isFinite(montoLimpio) || montoLimpio <= 0) {
       throw new Error('El monto a abonar debe ser mayor a cero.');
     }
-    return this.actualizarSaldo(input.clienteId, -montoLimpio);
+
+    const { error } = await this.cliente.rpc('cobrar_deuda_cliente', {
+      p_cliente_id: input.clienteId,
+      p_monto: montoLimpio,
+      p_metodo_pago: input.metodoPago === 'Transferencia' ? 'Transferencia' : 'Efectivo',
+      p_fecha: input.fecha || obtenerFechaHoyLocal(),
+      p_observaciones: input.observaciones?.trim() || null,
+    });
+
+    if (error) {
+      throw new Error(`Error al registrar cobro de deuda: ${error.message}`);
+    }
+
+    const actualizado = await this.obtenerPorId(input.clienteId);
+    if (!actualizado) {
+      throw new Error('No se pudo recuperar el cliente tras registrar el cobro.');
+    }
+
+    return actualizado;
   }
 
   /**
@@ -164,13 +149,33 @@ export class ClienteRepositorio {
       throw new Error(`Error al actualizar cliente: ${error?.message || 'Error desconocido'}`);
     }
 
-    return mapearFilaACliente(data);
+    return mapearFilaACliente(data as ClienteFila);
   }
 
   /**
-   * Elimina un cliente por su ID.
+   * Elimina un cliente por su ID, bloqueando la baja si tiene saldo pendiente de cobro.
    */
   async eliminar(id: string): Promise<void> {
+    const { data: clienteData, error: errorFetch } = await this.cliente
+      .from('clientes')
+      .select('id, saldo_pendiente')
+      .eq('id', id)
+      .single();
+
+    if (errorFetch) {
+      if (errorFetch.code === 'PGRST116') {
+        throw new Error('El cliente no existe o ya fue eliminado.');
+      }
+      throw new Error(`Error al verificar saldo del cliente: ${errorFetch.message}`);
+    }
+
+    const saldoPendiente = Number((clienteData as Pick<ClienteFila, 'id' | 'saldo_pendiente'>)?.saldo_pendiente || 0);
+    if (saldoPendiente > 0) {
+      throw new Error(
+        `No se puede eliminar el cliente porque tiene un saldo pendiente de $${saldoPendiente.toFixed(2)}. Cobrá o anulá la deuda primero.`
+      );
+    }
+
     const { error } = await this.cliente
       .from('clientes')
       .delete()

@@ -88,7 +88,27 @@ export class MateriaPrimaRepositorio {
       throw new Error(`Error al listar materias primas: ${error.message}`);
     }
 
-    return (data || []).map(mapearFilaADominio);
+    return ((data || []) as MateriaPrimaFila[]).map(mapearFilaADominio);
+  }
+
+  /**
+   * Obtiene una materia prima por su id.
+   */
+  async obtenerPorId(id: string): Promise<MateriaPrima | null> {
+    const { data, error } = await this.cliente
+      .from('materias_primas')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (error) {
+      if (error.code === 'PGRST116') {
+        return null;
+      }
+      throw new Error(`Error al obtener materia prima: ${error.message}`);
+    }
+
+    return mapearFilaADominio(data as MateriaPrimaFila);
   }
 
   /**
@@ -106,26 +126,48 @@ export class MateriaPrimaRepositorio {
       throw new Error(`Error al crear materia prima: ${error.message}`);
     }
 
-    return mapearFilaADominio(data);
+    return mapearFilaADominio(data as MateriaPrimaFila);
   }
 
   /**
-   * Actualiza los campos de una materia prima existente por su id.
+   * Actualiza los campos de una materia prima mediante la RPC `actualizar_materia_prima`,
+   * escalando recetas compatibles (kg<->g, l<->ml) y bloqueando cambios incompatibles en uso.
    */
   async actualizar(id: string, materia: Partial<NuevaMateriaPrimaInput>): Promise<MateriaPrima> {
-    const fila = mapearParcialDominioAFila(materia);
-    const { data, error } = await this.cliente
-      .from('materias_primas')
-      .update(fila)
-      .eq('id', id)
-      .select('*')
-      .single();
+    const requiereLecturaPrevia =
+      materia.nombre === undefined ||
+      materia.unidadMedida === undefined ||
+      materia.costoUnitario === undefined ||
+      materia.stockActual === undefined ||
+      materia.stockMinimo === undefined;
+
+    let actual: MateriaPrima | null = null;
+    if (requiereLecturaPrevia) {
+      actual = await this.obtenerPorId(id);
+      if (!actual) {
+        throw new Error('La materia prima no existe.');
+      }
+    }
+
+    const { error } = await this.cliente.rpc('actualizar_materia_prima', {
+      p_materia_prima_id: id,
+      p_nombre: (materia.nombre ?? actual!.nombre).trim(),
+      p_unidad_medida: materia.unidadMedida ?? actual!.unidadMedida,
+      p_costo_unitario: materia.costoUnitario ?? actual!.costoUnitario,
+      p_stock_actual: materia.stockActual ?? actual!.stockActual,
+      p_stock_minimo: materia.stockMinimo ?? actual!.stockMinimo,
+    });
 
     if (error) {
       throw new Error(`Error al actualizar materia prima: ${error.message}`);
     }
 
-    return mapearFilaADominio(data);
+    const actualizada = await this.obtenerPorId(id);
+    if (!actualizada) {
+      throw new Error('No se pudo recuperar la materia prima actualizada.');
+    }
+
+    return actualizada;
   }
 
   /**

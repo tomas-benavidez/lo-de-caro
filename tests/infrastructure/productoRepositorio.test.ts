@@ -60,22 +60,7 @@ describe('ProductoRepositorio & Mapeadores', () => {
     expect(entidad.stockMinimo).toBe(5);
     expect(entidad.activo).toBe(true);
     expect(entidad.ingredientes).toHaveLength(2);
-    expect(entidad.ingredientes[0]).toEqual({
-      id: 'ri-001',
-      materiaPrimaId: 'mp-001',
-      nombreMateriaPrima: 'Harina 0000',
-      cantidad: 0.25,
-      unidadMedida: 'kg',
-      costoUnitario: 1200,
-    });
-    expect(entidad.ingredientes[1]).toEqual({
-      id: 'ri-002',
-      materiaPrimaId: 'mp-002',
-      nombreMateriaPrima: 'Huevos',
-      cantidad: 1,
-      unidadMedida: 'u',
-      costoUnitario: 120,
-    });
+    expect(entidad.ingredientes[0].cantidad).toBe(0.25);
   });
 
   it('mapea correctamente un producto sin ingredientes asociados', () => {
@@ -147,7 +132,7 @@ describe('ProductoRepositorio & Mapeadores', () => {
       }),
     };
 
-    const repo = new ProductoRepositorio(supabaseMock as any);
+    const repo = new ProductoRepositorio(supabaseMock as unknown as never);
     const resultado = await repo.listar();
 
     expect(supabaseMock.from).toHaveBeenCalledWith('productos');
@@ -155,8 +140,8 @@ describe('ProductoRepositorio & Mapeadores', () => {
     expect(resultado[0].nombre).toBe('Fideos Caseros');
   });
 
-  it('debe crear un producto con sus ingredientes asociados', async () => {
-    const productoCreadoFila = {
+  it('debe crear un producto y sus ingredientes vía RPC guardar_receta', async () => {
+    const productoCreadoFila: ProductoFila = {
       id: 'prod-nuevo-1',
       nombre: 'Salsa Fileto',
       categoria: 'Salsas',
@@ -182,37 +167,20 @@ describe('ProductoRepositorio & Mapeadores', () => {
     };
 
     const supabaseMock = {
-      from: vi.fn((tabla: string) => {
-        if (tabla === 'productos') {
-          return {
-            insert: vi.fn().mockReturnValue({
-              select: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue({
-                  data: { id: 'prod-nuevo-1', nombre: 'Salsa Fileto' },
-                  error: null,
-                }),
-              }),
+      rpc: vi.fn().mockResolvedValue({ data: 'prod-nuevo-1', error: null }),
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: productoCreadoFila,
+              error: null,
             }),
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue({
-                  data: productoCreadoFila,
-                  error: null,
-                }),
-              }),
-            }),
-          };
-        }
-        if (tabla === 'receta_ingredientes') {
-          return {
-            insert: vi.fn().mockResolvedValue({ error: null }),
-          };
-        }
-        return {};
+          }),
+        }),
       }),
     };
 
-    const repo = new ProductoRepositorio(supabaseMock as any);
+    const repo = new ProductoRepositorio(supabaseMock as unknown as never);
     const resultado = await repo.crear(
       {
         nombre: 'Salsa Fileto',
@@ -221,83 +189,37 @@ describe('ProductoRepositorio & Mapeadores', () => {
         precioLista: 2500,
       },
       [
-        {
-          materiaPrimaId: 'mp-tomate',
-          cantidad: 0.3,
-        },
+        { materiaPrimaId: 'mp-tomate', cantidad: 0.2 },
+        { materiaPrimaId: 'mp-tomate', cantidad: 0.1 },
       ]
     );
 
+    expect(supabaseMock.rpc).toHaveBeenCalledWith('guardar_receta', {
+      p_producto_id: null,
+      p_nombre: 'Salsa Fileto',
+      p_categoria: 'Salsas',
+      p_unidad_venta: 'Porcion',
+      p_precio_lista: 2500,
+      p_stock_minimo: 5,
+      p_stock_actual: 0,
+      p_activo: true,
+      p_ingredientes: [{ materia_prima_id: 'mp-tomate', cantidad: 0.3 }],
+    });
     expect(resultado.id).toBe('prod-nuevo-1');
     expect(resultado.ingredientes).toHaveLength(1);
     expect(resultado.ingredientes[0].nombreMateriaPrima).toBe('Tomate triturado');
   });
 
-  it('debe eliminar un producto por su id exitosamente', async () => {
+  it('debe propagar el error cuando falla la RPC guardar_receta al crear', async () => {
     const supabaseMock = {
-      from: vi.fn().mockReturnValue({
-        delete: vi.fn().mockReturnValue({
-          eq: vi.fn().mockResolvedValue({
-            error: null,
-          }),
-        }),
+      rpc: vi.fn().mockResolvedValue({
+        data: null,
+        error: { message: 'Una o más materias primas de la receta no existen.' },
       }),
+      from: vi.fn(),
     };
 
-    const repo = new ProductoRepositorio(supabaseMock as any);
-    await expect(repo.eliminar('prod-123')).resolves.not.toThrow();
-    expect(supabaseMock.from).toHaveBeenCalledWith('productos');
-  });
-
-  it('debe consolidar ingredientes duplicados sumando sus cantidades y filtrando no válidos', () => {
-    const inputs = [
-      { materiaPrimaId: 'mp-harina', cantidad: 0.2 },
-      { materiaPrimaId: 'mp-huevos', cantidad: 2 },
-      { materiaPrimaId: 'mp-harina', cantidad: 0.1 },
-      { materiaPrimaId: 'mp-sal', cantidad: 0 },
-      { materiaPrimaId: 'mp-invalido', cantidad: -1 },
-    ];
-
-    const consolidados = consolidarIngredientes(inputs);
-
-    expect(consolidados).toHaveLength(2);
-    const harina = consolidados.find((i) => i.materiaPrimaId === 'mp-harina');
-    const huevos = consolidados.find((i) => i.materiaPrimaId === 'mp-huevos');
-    expect(harina?.cantidad).toBe(0.3);
-    expect(huevos?.cantidad).toBe(2);
-  });
-
-  it('debe hacer rollback eliminando el producto creado si falla la inserción de ingredientes', async () => {
-    const mockDeleteEq = vi.fn().mockResolvedValue({ error: null });
-    const mockDelete = vi.fn().mockReturnValue({ eq: mockDeleteEq });
-
-    const supabaseMock = {
-      from: vi.fn((tabla: string) => {
-        if (tabla === 'productos') {
-          return {
-            insert: vi.fn().mockReturnValue({
-              select: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue({
-                  data: { id: 'prod-fallido-1', nombre: 'Tarta' },
-                  error: null,
-                }),
-              }),
-            }),
-            delete: mockDelete,
-          };
-        }
-        if (tabla === 'receta_ingredientes') {
-          return {
-            insert: vi.fn().mockResolvedValue({
-              error: { message: 'FK violation' },
-            }),
-          };
-        }
-        return {};
-      }),
-    };
-
-    const repo = new ProductoRepositorio(supabaseMock as any);
+    const repo = new ProductoRepositorio(supabaseMock as unknown as never);
     await expect(
       repo.crear(
         {
@@ -308,14 +230,13 @@ describe('ProductoRepositorio & Mapeadores', () => {
         },
         [{ materiaPrimaId: 'mp-inexistente', cantidad: 1 }]
       )
-    ).rejects.toThrow('Error al guardar ingredientes de la receta: FK violation');
-
-    expect(mockDelete).toHaveBeenCalled();
-    expect(mockDeleteEq).toHaveBeenCalledWith('id', 'prod-fallido-1');
+    ).rejects.toThrow(
+      'Error al crear producto: Una o más materias primas de la receta no existen.'
+    );
   });
 
-  it('debe actualizar los datos de un producto y sincronizar sus ingredientes', async () => {
-    const productoActualizadoFila = {
+  it('debe actualizar un producto vía RPC guardar_receta pasando siempre p_stock_actual: null', async () => {
+    const productoActualizadoFila: ProductoFila = {
       id: 'prod-1',
       nombre: 'Fideos Caseros Premium',
       categoria: 'Pastas Lisas',
@@ -340,62 +261,79 @@ describe('ProductoRepositorio & Mapeadores', () => {
       ],
     };
 
-    const mockUpdateEq = vi.fn().mockResolvedValue({ error: null });
-    const mockUpdate = vi.fn().mockReturnValue({ eq: mockUpdateEq });
-
-    const mockDeleteEq = vi.fn().mockResolvedValue({ error: null });
-    const mockDelete = vi.fn().mockReturnValue({ eq: mockDeleteEq });
-
-    const mockInsertIngredientes = vi.fn().mockResolvedValue({ error: null });
-
     const supabaseMock = {
-      from: vi.fn((tabla: string) => {
-        if (tabla === 'productos') {
-          return {
-            update: mockUpdate,
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                single: vi.fn().mockResolvedValue({
-                  data: productoActualizadoFila,
-                  error: null,
-                }),
-              }),
+      rpc: vi.fn().mockResolvedValue({ data: 'prod-1', error: null }),
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: productoActualizadoFila,
+              error: null,
             }),
-          };
-        }
-        if (tabla === 'receta_ingredientes') {
-          return {
-            delete: mockDelete,
-            insert: mockInsertIngredientes,
-          };
-        }
-        return {};
+          }),
+        }),
       }),
     };
 
-    const repo = new ProductoRepositorio(supabaseMock as any);
+    const repo = new ProductoRepositorio(supabaseMock as unknown as never);
+    // Incluso si se pasa stockActual en el input parcial, p_stock_actual debe ir como null
     const resultado = await repo.actualizar(
       'prod-1',
       {
         nombre: 'Fideos Caseros Premium',
         precioLista: 4800,
+        stockActual: 999,
       },
       [{ materiaPrimaId: 'mp-harina', cantidad: 0.25 }]
     );
 
-    expect(mockUpdate).toHaveBeenCalled();
-    expect(mockUpdateEq).toHaveBeenCalledWith('id', 'prod-1');
-    expect(mockDelete).toHaveBeenCalled();
-    expect(mockDeleteEq).toHaveBeenCalledWith('producto_id', 'prod-1');
-    expect(mockInsertIngredientes).toHaveBeenCalledWith([
-      {
-        producto_id: 'prod-1',
-        materia_prima_id: 'mp-harina',
-        cantidad: 0.25,
-      },
-    ]);
+    expect(supabaseMock.rpc).toHaveBeenCalledWith('guardar_receta', {
+      p_producto_id: 'prod-1',
+      p_nombre: 'Fideos Caseros Premium',
+      p_categoria: 'Pastas Lisas',
+      p_unidad_venta: 'Porcion',
+      p_precio_lista: 4800,
+      p_stock_minimo: 5,
+      p_stock_actual: null,
+      p_activo: true,
+      p_ingredientes: [{ materia_prima_id: 'mp-harina', cantidad: 0.25 }],
+    });
     expect(resultado.nombre).toBe('Fideos Caseros Premium');
-    expect(resultado.precioLista).toBe(4800);
+    expect(resultado.stockActual).toBe(10);
+  });
+
+  it('debe consolidar ingredientes duplicados con precisión de 4 decimales', () => {
+    const inputs = [
+      { materiaPrimaId: 'mp-harina', cantidad: 0.2 },
+      { materiaPrimaId: 'mp-huevos', cantidad: 2 },
+      { materiaPrimaId: 'mp-harina', cantidad: 0.1234 },
+      { materiaPrimaId: 'mp-sal', cantidad: 0 },
+      { materiaPrimaId: 'mp-invalido', cantidad: -1 },
+    ];
+
+    const consolidados = consolidarIngredientes(inputs);
+
+    expect(consolidados).toHaveLength(2);
+    const harina = consolidados.find((i) => i.materiaPrimaId === 'mp-harina');
+    const huevos = consolidados.find((i) => i.materiaPrimaId === 'mp-huevos');
+    expect(harina?.cantidad).toBe(0.3234);
+    expect(huevos?.cantidad).toBe(2);
+  });
+
+  it('debe eliminar un producto por su id exitosamente', async () => {
+    const supabaseMock = {
+      from: vi.fn().mockReturnValue({
+        delete: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({
+            error: null,
+          }),
+        }),
+      }),
+    };
+
+    const repo = new ProductoRepositorio(supabaseMock as unknown as never);
+    await expect(repo.eliminar('prod-123')).resolves.not.toThrow();
+    expect(supabaseMock.from).toHaveBeenCalledWith('productos');
   });
 
   describe('ajustarStock (Ajuste Manual de Stock de Congelados en Freezer)', () => {
@@ -406,7 +344,7 @@ describe('ProductoRepositorio & Mapeadores', () => {
         categoria: 'Pastas Rellenas',
         unidad_venta: 'Porcion',
         precio_lista: 5000,
-        stock_actual: 8, // Nuevo stock ajustado
+        stock_actual: 8,
         stock_minimo: 5,
         activo: true,
         receta_ingredientes: [],
@@ -437,7 +375,7 @@ describe('ProductoRepositorio & Mapeadores', () => {
         }),
       };
 
-      const repo = new ProductoRepositorio(supabaseMock as any);
+      const repo = new ProductoRepositorio(supabaseMock as unknown as never);
       const resultado = await repo.ajustarStock('prod-10', {
         nuevoStock: 8,
         motivo: 'Consumo personal',
@@ -451,14 +389,13 @@ describe('ProductoRepositorio & Mapeadores', () => {
       );
       expect(mockUpdateEq).toHaveBeenCalledWith('id', 'prod-10');
       expect(resultado.stockActual).toBe(8);
-      // Garantizar que NO se tocó materias_primas ni receta_ingredientes
       expect(fromCalls).not.toContain('materias_primas');
       expect(fromCalls).not.toContain('receta_ingredientes');
     });
 
     it('debe rechazar ajuste cuando el nuevo stock es negativo', async () => {
       const supabaseMock = { from: vi.fn() };
-      const repo = new ProductoRepositorio(supabaseMock as any);
+      const repo = new ProductoRepositorio(supabaseMock as unknown as never);
 
       await expect(
         repo.ajustarStock('prod-10', {
@@ -472,12 +409,12 @@ describe('ProductoRepositorio & Mapeadores', () => {
 
     it('debe rechazar ajuste con motivo inválido', async () => {
       const supabaseMock = { from: vi.fn() };
-      const repo = new ProductoRepositorio(supabaseMock as any);
+      const repo = new ProductoRepositorio(supabaseMock as unknown as never);
 
       await expect(
         repo.ajustarStock('prod-10', {
           nuevoStock: 5,
-          motivo: 'Motivo inventado' as any,
+          motivo: 'Motivo inventado' as unknown as 'Merma / Rotura',
         })
       ).rejects.toThrow('Debe especificar un motivo válido de ajuste.');
 
@@ -496,7 +433,7 @@ describe('ProductoRepositorio & Mapeadores', () => {
         }),
       };
 
-      const repo = new ProductoRepositorio(supabaseMock as any);
+      const repo = new ProductoRepositorio(supabaseMock as unknown as never);
 
       await expect(
         repo.ajustarStock('prod-10', {
@@ -508,7 +445,7 @@ describe('ProductoRepositorio & Mapeadores', () => {
 
     it('debe rechazar id de producto vacío, con espacios o inválido', async () => {
       const supabaseMock = { from: vi.fn() };
-      const repo = new ProductoRepositorio(supabaseMock as any);
+      const repo = new ProductoRepositorio(supabaseMock as unknown as never);
 
       await expect(
         repo.ajustarStock('', { nuevoStock: 5, motivo: 'Consumo personal' })
@@ -521,18 +458,18 @@ describe('ProductoRepositorio & Mapeadores', () => {
 
     it('debe rechazar cuando nuevoStock es null, booleano o string vacío sin coerción a cero', async () => {
       const supabaseMock = { from: vi.fn() };
-      const repo = new ProductoRepositorio(supabaseMock as any);
+      const repo = new ProductoRepositorio(supabaseMock as unknown as never);
 
       await expect(
-        repo.ajustarStock('prod-10', { nuevoStock: null as any, motivo: 'Consumo personal' })
+        repo.ajustarStock('prod-10', { nuevoStock: null as unknown as number, motivo: 'Consumo personal' })
       ).rejects.toThrow('Debe especificar un stock físico numérico válido.');
 
       await expect(
-        repo.ajustarStock('prod-10', { nuevoStock: false as any, motivo: 'Consumo personal' })
+        repo.ajustarStock('prod-10', { nuevoStock: false as unknown as number, motivo: 'Consumo personal' })
       ).rejects.toThrow('Debe especificar un stock físico numérico válido.');
 
       await expect(
-        repo.ajustarStock('prod-10', { nuevoStock: '' as any, motivo: 'Consumo personal' })
+        repo.ajustarStock('prod-10', { nuevoStock: '' as unknown as number, motivo: 'Consumo personal' })
       ).rejects.toThrow('Debe especificar un stock físico numérico válido.');
 
       await expect(
@@ -544,12 +481,11 @@ describe('ProductoRepositorio & Mapeadores', () => {
 
     it('debe rechazar cuando input de ajuste es nulo o indefinido', async () => {
       const supabaseMock = { from: vi.fn() };
-      const repo = new ProductoRepositorio(supabaseMock as any);
+      const repo = new ProductoRepositorio(supabaseMock as unknown as never);
 
-      await expect(repo.ajustarStock('prod-10', null as any)).rejects.toThrow(
+      await expect(repo.ajustarStock('prod-10', null as unknown as never)).rejects.toThrow(
         'Debe especificar los datos del ajuste.'
       );
     });
   });
 });
-

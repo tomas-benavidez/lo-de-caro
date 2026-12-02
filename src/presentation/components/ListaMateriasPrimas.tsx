@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { MateriaPrima } from '../../domain/models/materiaPrima.ts';
 import { Gasto } from '../../domain/models/gasto.ts';
 import { evaluarEstadoStock } from '../../domain/services/calculadorCostos.ts';
+import { formatearFechaArgentina } from '../../domain/utils/fechas.ts';
 
 export interface ListaMateriasPrimasProps {
   materiasPrimas: MateriaPrima[];
@@ -24,18 +25,6 @@ function formatearMoneda(valor: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(valor);
-}
-
-/**
- * Formatea una fecha YYYY-MM-DD a formato argentino DD/MM/YYYY.
- */
-function formatearFechaArgentina(fechaStr: string): string {
-  if (!fechaStr) return '';
-  const partes = fechaStr.split('T')[0].split('-');
-  if (partes.length === 3) {
-    return `${partes[2]}/${partes[1]}/${partes[0]}`;
-  }
-  return fechaStr;
 }
 
 /**
@@ -198,7 +187,7 @@ export const ListaMateriasPrimas: React.FC<ListaMateriasPrimasProps> = ({
     };
   }, [materiasPrimas]);
 
-  if (cargando) {
+  if (cargando && materiasPrimas.length === 0) {
     return (
       <div className="space-y-4 py-6" role="status" aria-label="Cargando materias primas">
         <div className="h-16 bg-white/70 backdrop-blur-sm animate-pulse rounded-xl border border-stone-200/50" />
@@ -216,7 +205,7 @@ export const ListaMateriasPrimas: React.FC<ListaMateriasPrimasProps> = ({
     );
   }
 
-  if (error) {
+  if (error && materiasPrimas.length === 0) {
     return (
       <div
         role="alert"
@@ -244,6 +233,29 @@ export const ListaMateriasPrimas: React.FC<ListaMateriasPrimasProps> = ({
 
   return (
     <section className="space-y-5" aria-label="Módulo de Materias Primas e Insumos">
+      {error && materiasPrimas.length > 0 && (
+        <div
+          role="alert"
+          className="p-3.5 bg-red-50/95 border border-marca-tomate/35 rounded-xl text-stone-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm"
+        >
+          <div className="flex items-center gap-2 text-xs text-marca-tomate font-semibold">
+            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <span>{error}</span>
+          </div>
+          {onReintentar && (
+            <button
+              type="button"
+              onClick={onReintentar}
+              disabled={cargando}
+              className="self-start sm:self-auto px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-marca-canela border border-marca-canela/40 hover:bg-marca-canela/10 active:bg-marca-canela/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+            >
+              Reintentar
+            </button>
+          )}
+        </div>
+      )}
       {/* 4.a Cabecera de módulo con subtítulo artesanal, título de alto impacto y CTA tomate */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
@@ -285,7 +297,7 @@ export const ListaMateriasPrimas: React.FC<ListaMateriasPrimasProps> = ({
             <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
             </svg>
-            <span>+ Nuevo Insumo</span>
+            <span>Nuevo Insumo</span>
           </button>
         </div>
       </div>
@@ -594,7 +606,7 @@ export const ListaMateriasPrimas: React.FC<ListaMateriasPrimasProps> = ({
                   {expandido && (
                     <div
                       id={`historial-precios-${item.id}`}
-                      className="mt-2.5 p-3 rounded-lg bg-stone-50 border border-stone-100 text-xs space-y-2 animate-fadeIn"
+                      className="mt-2.5 p-3 rounded-lg bg-stone-50 border border-stone-100 text-xs space-y-2 animate-fade-in"
                     >
                       <div className="flex items-center justify-between font-bold text-stone-700 text-[11px] border-b border-stone-200/70 pb-1.5">
                         <span>Cronología de precios de compra</span>
@@ -621,7 +633,7 @@ export const ListaMateriasPrimas: React.FC<ListaMateriasPrimasProps> = ({
                                   </span>
                                   {c.variacion !== null && (
                                     <span
-                                      className={`inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold ${
+                                      className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold ${
                                         c.variacion > 0
                                           ? 'bg-red-50 text-marca-tomate border border-red-200'
                                           : c.variacion < 0

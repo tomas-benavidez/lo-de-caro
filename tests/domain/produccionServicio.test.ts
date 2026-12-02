@@ -162,12 +162,40 @@ describe('Servicio de Dominio: Producción y Stock de Congelados', () => {
       expect(resultado.hayStockInsuficiente).toBe(false);
       expect(resultado.ingredientes[0].cantidadTotalConsumida).toBe(0);
     });
+
+    it('debe redondear consumos y remanentes a 4 decimales para alinear con NUMERIC(12, 4)', () => {
+      const mpPrecisa: MateriaPrima[] = [
+        {
+          id: 'mp-sal',
+          nombre: 'Sal fina',
+          unidadMedida: 'kg',
+          costoUnitario: 500,
+          stockActual: 1.5,
+          stockMinimo: 0.2,
+        },
+      ];
+      const recetaPrecisa: RecetaIngredienteItem[] = [
+        {
+          materiaPrimaId: 'mp-sal',
+          nombreMateriaPrima: 'Sal fina',
+          cantidad: 0.0055,
+          unidadMedida: 'kg',
+          costoUnitario: 500,
+        },
+      ];
+
+      const resultado = calcularConsumoIngredientes('prod-1', recetaPrecisa, 3, mpPrecisa);
+      // 0.0055 * 3 = 0.0165 kg; remanente = 1.5 - 0.0165 = 1.4835
+      expect(resultado.ingredientes[0].cantidadTotalConsumida).toBe(0.0165);
+      expect(resultado.ingredientes[0].stockRemanenteProyectado).toBe(1.4835);
+    });
   });
 
   describe('calcularVariacionAjusteStock', () => {
     it('debe calcular variaciones positivas para aumentos de stock', () => {
       expect(calcularVariacionAjusteStock(10, 15)).toBe(5);
       expect(calcularVariacionAjusteStock(0, 8.5)).toBe(8.5);
+      expect(calcularVariacionAjusteStock(1.1234, 1.1239)).toBe(0.0005);
     });
 
     it('debe calcular variaciones negativas para retiros de stock', () => {
@@ -181,10 +209,14 @@ describe('Servicio de Dominio: Producción y Stock de Congelados', () => {
   });
 
   describe('validarDatosAjusteStock', () => {
-    it('debe validar exitosamente números válidos y redondear a 3 decimales', () => {
+    it('debe validar exitosamente números válidos y redondear a 4 decimales', () => {
       const res = validarDatosAjusteStock(12.3456, 'Consumo personal');
       expect(res.valido).toBe(true);
-      expect(res.nuevoStockNormalizado).toBe(12.346);
+      expect(res.nuevoStockNormalizado).toBe(12.3456);
+
+      const resCincoDecimales = validarDatosAjusteStock(12.34567, 'Consumo personal');
+      expect(resCincoDecimales.valido).toBe(true);
+      expect(resCincoDecimales.nuevoStockNormalizado).toBe(12.3457);
     });
 
     it('debe aceptar 0 como stock válido', () => {

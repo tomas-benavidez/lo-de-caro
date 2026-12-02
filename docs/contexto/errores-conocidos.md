@@ -34,4 +34,26 @@ Cada entrada debe documentar:
   5. Se implementó una cláusula de interrupción estricta (`break`) si el dinero remanente no alcanza a cubrir la venta cronológica más antigua analizada. Esto previene que una cuota parcial saltee la deuda más vieja para saldar indebidamente ventas más recientes de menor importe.
 * **Regla Antirregresión:** Todo proceso de amortización de deuda o cuenta corriente debe verificar la relación global entre el saldo contable remanente del cliente y la suma de sus comprobantes pendientes, en lugar de evaluar únicamente el monto atómico de cada pago por separado. Además, el algoritmo FIFO debe interrumpirse con `break` si un comprobante no es cubierto en su totalidad, evitando salteos cronológicos de comprobantes. Pruebas unitarias deben incluir expresamente escenarios de pagos en múltiples cuotas y verificación de orden FIFO estricto.
 
+### [2026-12-01] Políticas RLS abiertas al rol `public` en Supabase
+* **Fecha / Tarea:** Auditoría inicial y Fase 0 (`new-visual` / `202612010003_endurecer_rls_y_permisos.sql`).
+* **Síntoma / Error:** Todas las tablas en `public` tenían `rls_enabled = true`, pero con políticas `"Permitir todo en <tabla>"` aplicadas al rol `public` (`USING (true) WITH CHECK (true)`), lo que permitía leer, modificar y borrar datos con la `anon key` sin autenticación.
+* **Causa Raíz:** Se habilitó RLS en creación temprana de tablas usando políticas permisivas de desarrollo sin restringir el rol a `authenticated` ni revocar permisos a `anon`.
+* **Solución Aplicada:** Se versionó `supabase/migrations/202612010003_endurecer_rls_y_permisos.sql` revocando permisos de `PUBLIC` y `anon`, otorgando CRUD solo a `authenticated` y exigiendo `auth.uid() IS NOT NULL`. Además, `AuthRepositorio.obtenerSesion()` valida JWT contra servidor (`getUser()`) con fallback ante errores transitorios de red.
+* **Regla Antirregresión:** Nunca crear políticas RLS `TO public` con `USING (true)` ni asumir que activar RLS sin auditar `pg_policies` protege los datos. Auditar siempre `pg_policies` y `has_table_privilege('anon', ...)` tras cada migración.
+
+### [2026-12-01] Formularios borrados al guardar, cambiar de pestaña o volver de WhatsApp en celular
+* **Fecha / Tarea:** Estabilización de Formularios (Wave 1B / `a15db02`).
+* **Síntoma / Error:** Los formularios de gastos, insumos, producción y ventas perdían todos los datos al apretar Guardar (si fallaba o había re-render), al cambiar de pestaña en el navegador o al pasar a WhatsApp en el celular y volver a la PWA.
+* **Causa Raíz:** Cuatro causas combinadas: (1) `useAuth` creaba un objeto `usuario` nuevo en cada `TOKEN_REFRESHED` disparado por `visibilitychange`, provocando re-renders en `PanelPrincipal` que regeneraban callbacks `onCerrar`; (2) `ModalNuevoGasto` y `ModalNuevaMateriaPrima` incluían `[..., guardando, onCerrar]` en su `useEffect` de inicialización (y `ModalRegistroProduccion`/`ModalNuevaVenta` dependían del array `productos`), reseteando campos y poniendo `guardando=false` en pleno envío; (3) `vite-plugin-pwa` usaba `registerType: "autoUpdate"` recargando la página en seco tras un deploy; (4) los navegadores móviles descartan pestañas en segundo plano al abrir WhatsApp.
+* **Solución Aplicada:** Estabilización por igualdad de `usuario` en `useAuth.ts`, separación de `Escape` e inicialización solo en transición `abierto: false -> true` en los 12 modales, cambio a `registerType: "prompt"` con `BannerActualizacionPwa`, y persistencia automática de borradores en `localStorage` (`useBorradorFormulario` + `lo_de_caro_ui_estado`) limpiada solo al cancelar, guardar con éxito o cerrar sesión.
+* **Regla Antirregresión:** Nunca incluir `guardando`, callbacks inline (`onCerrar`) ni listas del padre en el `useEffect` de reset de un modal; usar siempre un ref de transición `abierto: false -> true`. Mantener `registerType: "prompt"` en la PWA.
+
+### [2026-12-01] Cancelación automática de `supabase.apply_migration` en CLI ante confirmaciones DDL
+* **Fecha / Tarea:** Rollout live de migraciones SQL (Wave 1 / `T3`).
+* **Síntoma / Error:** `supabase.apply_migration` aplicó sin problemas la migración aditiva `01` (`evolucion_esquema_negocio`), pero devolvió `The client cancelled this confirmation 0.5 s after it was sent` al intentar ejecutar las migraciones `02` (RPCs con `DELETE`) y `03` (`DROP POLICY` / `REVOKE`).
+* **Causa Raíz:** El servidor MCP de Supabase solicita confirmación interactiva (elicitation) cuando el SQL contiene sentencias consideradas destructivas (`DELETE`, `DROP`, `REVOKE`), y el cliente CLI cancela automáticamente esa solicitud al no tener UI de confirmación MCP.
+* **Solución Aplicada:** Se versionaron las tres migraciones idempotentes en `supabase/migrations/` dejando la `01` aplicada y documentando la ejecución manual de `02` y `03` en el SQL Editor de Supabase Dashboard (o `supabase db push`) antes de desplegar el frontend.
+* **Regla Antirregresión:** Cuando una migración contenga `DELETE`, `DROP` o `REVOKE` vía MCP en CLI, prever que el usuario deberá aplicarla desde Supabase Dashboard SQL Editor o CLI autenticada, y verificar posteriormente su estado con consultas de solo lectura (`execute_sql`).
+
+
 
