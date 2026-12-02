@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { LoteProduccion } from '../../domain/models/loteProduccion.ts';
 import { Producto } from '../../domain/models/producto.ts';
 import { clasificarStockCongelado } from '../../domain/services/produccionServicio.ts';
+import { formatearFechaArgentina } from '../../domain/utils/fechas.ts';
 
 export interface ListaProduccionProps {
   lotes: LoteProduccion[];
@@ -11,6 +12,7 @@ export interface ListaProduccionProps {
   onAbrirNuevoModal: () => void;
   onCocinarProducto?: (productoId: string) => void;
   onAjustarStock?: (producto: Producto) => void;
+  onEditarLote?: (lote: LoteProduccion) => void;
   onEliminarLote?: (lote: LoteProduccion) => void;
   onReintentar?: () => void;
 }
@@ -28,18 +30,6 @@ function formatearMoneda(valor: number): string {
 }
 
 /**
- * Formatea una fecha ISO o YYYY-MM-DD a formato amigable argentino (DD/MM/YYYY).
- */
-function formatearFecha(fechaStr: string): string {
-  if (!fechaStr) return '';
-  const partes = fechaStr.split('T')[0].split('-');
-  if (partes.length === 3) {
-    return `${partes[2]}/${partes[1]}/${partes[0]}`;
-  }
-  return fechaStr;
-}
-
-/**
  * Componente mobile-first para la visualización de stock de freezer e historial de tandas cocinadas.
  * Diseñado bajo la especificación oficial de Stitch "Lo de Caro — Obrador Digital".
  */
@@ -51,6 +41,7 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
   onAbrirNuevoModal,
   onCocinarProducto,
   onAjustarStock,
+  onEditarLote,
   onEliminarLote,
   onReintentar,
 }) => {
@@ -113,7 +104,7 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
     return { sinStock, reponer, saludables, totalCriticos: sinStock + reponer };
   }, [productos]);
 
-  if (cargando) {
+  if (cargando && lotes.length === 0 && productos.length === 0) {
     return (
       <div className="space-y-4 py-6" role="status" aria-label="Cargando datos de producción">
         <div className="h-20 bg-white/70 backdrop-blur-sm animate-pulse rounded-xl border border-stone-200/50" />
@@ -126,7 +117,7 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
     );
   }
 
-  if (error) {
+  if (error && lotes.length === 0 && productos.length === 0) {
     return (
       <div
         role="alert"
@@ -154,10 +145,33 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
 
   return (
     <section className="space-y-4 pb-12" aria-label="Módulo de Producción y Stock de Congelados">
+      {error && (lotes.length > 0 || productos.length > 0) && (
+        <div
+          role="alert"
+          className="p-3.5 bg-red-50/95 border border-marca-tomate/35 rounded-xl text-stone-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm"
+        >
+          <div className="flex items-center gap-2 text-xs text-marca-tomate font-semibold">
+            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <span>{error}</span>
+          </div>
+          {onReintentar && (
+            <button
+              type="button"
+              onClick={onReintentar}
+              disabled={cargando}
+              className="self-start sm:self-auto px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-marca-canela border border-marca-canela/40 hover:bg-marca-canela/10 active:bg-marca-canela/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+            >
+              Reintentar
+            </button>
+          )}
+        </div>
+      )}
       {/* 4.a Cabecera de módulo con estética de obrador y botón CTA en tomate */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4 bg-[#FAF7EA]/95 border border-stone-200/80 p-4 sm:p-5 rounded-xl shadow-xs">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4 bg-[#FAF7EA]/95 border border-stone-200/80 p-4 sm:p-5 rounded-xl shadow-sm">
         <div className="flex items-start gap-3 min-w-0">
-          <span className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-marca-tomate text-white shadow-xs shrink-0">
+          <span className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-marca-tomate text-white shadow-sm shrink-0">
             {/* Ícono de cocina / horno de obrador */}
             <svg
               className="w-6 h-6"
@@ -204,12 +218,12 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
           <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
           </svg>
-          <span>+ Registrar Producción</span>
+          <span>Registrar Producción</span>
         </button>
       </div>
 
       {/* 4.b Selector de sub-vistas con pastillas horizontales */}
-      <div className="flex bg-[#FAF7EA]/90 border border-stone-200/80 rounded-xl p-1 shadow-xs gap-1 sm:gap-2">
+      <div className="flex bg-[#FAF7EA]/90 border border-stone-200/80 rounded-xl p-1 shadow-sm gap-1 sm:gap-2">
         <button
           type="button"
           onClick={() => setVistaActiva('freezer')}
@@ -326,7 +340,7 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
               onClick={() => setFiltroStock('todos')}
               className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-all duration-150 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
                 filtroStock === 'todos'
-                  ? 'bg-stone-900 text-white shadow-xs'
+                  ? 'bg-stone-900 text-white shadow-sm'
                   : 'bg-stone-100 text-stone-700 hover:bg-stone-200 active:bg-stone-300'
               }`}
             >
@@ -339,7 +353,7 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
               onClick={() => setFiltroStock('reponer')}
               className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-all duration-150 inline-flex items-center gap-1.5 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E56B31] focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
                 filtroStock === 'reponer'
-                  ? 'bg-[#E56B31] text-white shadow-xs font-bold'
+                  ? 'bg-[#E56B31] text-white shadow-sm font-bold'
                   : 'bg-orange-50 text-stone-800 border border-[#E56B31]/30 hover:bg-orange-100/70 active:bg-orange-200/70'
               }`}
             >
@@ -353,7 +367,7 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
               onClick={() => setFiltroStock('ok')}
               className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-all duration-150 inline-flex items-center gap-1.5 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0D873] focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
                 filtroStock === 'ok'
-                  ? 'bg-[#C0D873] text-stone-900 shadow-xs font-bold border border-[#a3be4a]'
+                  ? 'bg-[#C0D873] text-stone-900 shadow-sm font-bold border border-[#a3be4a]'
                   : 'bg-stone-100 text-stone-700 hover:bg-stone-200 active:bg-stone-300'
               }`}
             >
@@ -429,7 +443,7 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
                             </h3>
                           </div>
                           <div className="flex items-center gap-2 mt-1 flex-wrap">
-                            <span className="font-label-sm text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#FAF7EA] text-marca-canela border border-marca-canela/20">
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#FAF7EA] text-marca-canela border border-marca-canela/20">
                               {prod.categoria}
                             </span>
                             <span className="text-[11px] text-stone-500 font-medium">
@@ -441,17 +455,17 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
                         {/* Badges según estado de congelados */}
                         <div className="shrink-0">
                           {esSinStock ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-marca-tomate text-white shadow-xs tracking-wider uppercase">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-marca-tomate text-white shadow-sm tracking-wider uppercase">
                               <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                               SIN STOCK
                             </span>
                           ) : esReponer ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#E56B31] text-white shadow-xs tracking-wider uppercase">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#E56B31] text-white shadow-sm tracking-wider uppercase">
                               <span className="w-1.5 h-1.5 rounded-full bg-white" />
                               BAJO / REPONER
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#C0D873] text-stone-900 shadow-xs tracking-wider uppercase border border-[#a3be4a]">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#C0D873] text-stone-900 shadow-sm tracking-wider uppercase border border-[#a3be4a]">
                               <span className="w-1.5 h-1.5 rounded-full bg-[#465800]" />
                               STOCK OK
                             </span>
@@ -509,7 +523,7 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
                           <button
                             type="button"
                             onClick={() => onCocinarProducto(prod.id)}
-                            className="flex-1 min-h-[44px] px-3.5 py-2 text-xs font-bold text-white bg-marca-tomate hover:bg-marca-tomate/90 active:bg-[#9f1f13] active:scale-[0.98] rounded-lg shadow-xs transition-all duration-150 inline-flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            className="flex-1 min-h-[44px] px-3.5 py-2 text-xs font-bold text-white bg-marca-tomate hover:bg-marca-tomate/90 active:bg-[#9f1f13] active:scale-[0.98] rounded-lg shadow-sm transition-all duration-150 inline-flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                             aria-label={`Cocinar tanda de ${prod.nombre}`}
                           >
                             <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
@@ -592,7 +606,7 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-xs font-bold text-marca-canela bg-marca-canela/10 px-2.5 py-1 rounded-md">
-                            {formatearFecha(lote.fecha)}
+                            {formatearFechaArgentina(lote.fecha)}
                           </span>
                           {lote.categoria && (
                             <span className="text-[11px] text-stone-500 bg-stone-100 px-2 py-0.5 rounded-md font-medium">
@@ -626,21 +640,39 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
                         </div>
                       </div>
 
-                      {/* Botón táctil para anular lote con 5 estados obligatorios */}
-                      {onEliminarLote && (
-                        <div className="shrink-0 self-start sm:self-center">
-                          <button
-                            type="button"
-                            onClick={() => onEliminarLote(lote)}
-                            className="min-h-[44px] min-w-[44px] px-3 py-2 text-xs font-semibold text-stone-600 hover:text-marca-tomate bg-stone-100 hover:bg-red-50 active:bg-red-100 active:scale-[0.98] border border-stone-200 hover:border-marca-tomate/30 rounded-lg transition-all duration-150 inline-flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                            title="Anular o eliminar este lote de cocina"
-                            aria-label={`Anular lote de ${lote.nombreProducto} del ${formatearFecha(lote.fecha)}`}
-                          >
-                            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                            <span>Anular lote</span>
-                          </button>
+                      {/* Botones táctiles para editar y anular lote con 5 estados obligatorios */}
+                      {(onEditarLote || onEliminarLote) && (
+                        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                          {onEditarLote && (
+                            <button
+                              type="button"
+                              onClick={() => onEditarLote(lote)}
+                              disabled={cargando}
+                              className="min-h-[44px] min-w-[44px] px-3 py-2 text-xs font-semibold text-stone-700 hover:text-stone-900 bg-stone-100 hover:bg-stone-200 active:bg-stone-300 active:scale-[0.98] border border-stone-200 hover:border-stone-300 rounded-lg transition-all duration-150 inline-flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                              title="Editar este lote de producción"
+                              aria-label={`Editar lote de ${lote.nombreProducto} del ${formatearFechaArgentina(lote.fecha)}`}
+                            >
+                              <svg className="w-4 h-4 shrink-0 text-stone-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                              </svg>
+                              <span>Editar</span>
+                            </button>
+                          )}
+                          {onEliminarLote && (
+                            <button
+                              type="button"
+                              onClick={() => onEliminarLote(lote)}
+                              disabled={cargando}
+                              className="min-h-[44px] min-w-[44px] px-3 py-2 text-xs font-semibold text-stone-600 hover:text-marca-tomate bg-stone-100 hover:bg-red-50 active:bg-red-100 active:scale-[0.98] border border-stone-200 hover:border-marca-tomate/30 rounded-lg transition-all duration-150 inline-flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                              title="Anular o eliminar este lote de cocina"
+                              aria-label={`Anular lote de ${lote.nombreProducto} del ${formatearFechaArgentina(lote.fecha)}`}
+                            >
+                              <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                              </svg>
+                              <span>Anular lote</span>
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -656,7 +688,7 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
                         </div>
                         <p className="text-stone-600 pl-5">
                           {prodAsociado.ingredientes.map((ing) => {
-                            const cantTotal = Math.round(ing.cantidad * lote.cantidadElaborada * 100) / 100;
+                            const cantTotal = Math.round(ing.cantidad * lote.cantidadElaborada * 10000) / 10000;
                             return `${ing.nombreMateriaPrima} (${cantTotal} ${ing.unidadMedida})`;
                           }).join(' • ')}
                         </p>
@@ -678,7 +710,7 @@ export const ListaProduccion: React.FC<ListaProduccionProps> = ({
       )}
 
       {/* Sincronización automática de alacena (Garantía operativa de Stitch) */}
-      <div className="p-3.5 sm:p-4 rounded-xl bg-[#FAF7EA] border border-stone-200/70 flex items-center justify-between gap-3 text-xs text-stone-700 shadow-xs">
+      <div className="p-3.5 sm:p-4 rounded-xl bg-[#FAF7EA] border border-stone-200/70 flex items-center justify-between gap-3 text-xs text-stone-700 shadow-sm">
         <div className="flex items-center gap-3">
           <span className="p-2 rounded-lg bg-marca-canela/10 text-marca-canela shrink-0">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">

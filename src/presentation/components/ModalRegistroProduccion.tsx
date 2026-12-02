@@ -1,13 +1,17 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Producto } from '../../domain/models/producto.ts';
 import { MateriaPrima } from '../../domain/models/materiaPrima.ts';
+import { LoteProduccion } from '../../domain/models/loteProduccion.ts';
 import { NuevoLoteProduccionInput } from '../../infrastructure/repositories/loteProduccionRepositorio.ts';
 import { calcularConsumoIngredientes } from '../../domain/services/produccionServicio.ts';
+import { obtenerFechaHoyLocal } from '../../domain/utils/fechas.ts';
+import { useBorradorFormulario } from '../hooks/useBorradorFormulario.ts';
 import { Boton } from './Boton.tsx';
 
 export interface ModalRegistroProduccionProps {
   abierto: boolean;
   productoIdInicial?: string | null;
+  loteAEditar?: LoteProduccion | null;
   productos: Producto[];
   materiasPrimas: MateriaPrima[];
   onCerrar: () => void;
@@ -15,6 +19,14 @@ export interface ModalRegistroProduccionProps {
     lote: NuevoLoteProduccionInput,
     ingredientes: Producto['ingredientes']
   ) => Promise<void>;
+}
+
+interface BorradorProduccion {
+  productoSeleccionadoId: string;
+  cantidadElaborada: string;
+  fecha: string;
+  observaciones: string;
+  confirmarStockInsuficiente: boolean;
 }
 
 /**
@@ -25,6 +37,7 @@ export interface ModalRegistroProduccionProps {
 export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = ({
   abierto,
   productoIdInicial = null,
+  loteAEditar = null,
   productos,
   materiasPrimas,
   onCerrar,
@@ -43,46 +56,181 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
 
   const [guardando, setGuardando] = useState<boolean>(false);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
+  const [claveInicializada, setClaveInicializada] = useState<string | null>(null);
 
   const selectorProductoRef = useRef<HTMLSelectElement>(null);
+  const onCerrarRef = useRef(onCerrar);
+  const snapshotInicialRef = useRef<string>('');
 
-  // Inicialización de valores al abrir el modal
+  const claveBorrador = loteAEditar
+    ? `produccion_${loteAEditar.id}`
+    : `produccion_${productoIdInicial || 'nuevo'}`;
+  const {
+    borradorRestaurado,
+    leerBorrador,
+    guardarBorrador,
+    limpiarBorrador,
+    marcarBorradorRestaurado,
+  } = useBorradorFormulario<BorradorProduccion>(claveBorrador);
+
   useEffect(() => {
-    if (abierto) {
-      setErrorValidacion(null);
-      setConfirmarStockInsuficiente(false);
-      setObservaciones('');
+    onCerrarRef.current = onCerrar;
+  }, [onCerrar]);
 
-      // Fecha actual en formato YYYY-MM-DD
-      const hoy = new Date().toISOString().split('T')[0];
-      setFecha(hoy);
+  const handleCerrarYLimpiar = () => {
+    if (guardando) return;
+    limpiarBorrador();
+    onCerrarRef.current();
+  };
 
-      if (productoIdInicial && productosConReceta.some((p) => p.id === productoIdInicial)) {
-        setProductoSeleccionadoId(productoIdInicial);
-      } else if (productosConReceta.length > 0) {
-        setProductoSeleccionadoId(productosConReceta[0].id);
-      } else {
-        setProductoSeleccionadoId('');
-      }
+  const handleCerrarYLimpiarRef = useRef(handleCerrarYLimpiar);
+  useEffect(() => {
+    handleCerrarYLimpiarRef.current = handleCerrarYLimpiar;
+  });
 
-      setCantidadElaborada('5');
-
-      setTimeout(() => {
-        selectorProductoRef.current?.focus();
-      }, 50);
+  // Inicialización de valores solo al abrir (false -> true) o cambiar clave
+  useEffect(() => {
+    if (!abierto) {
+      setClaveInicializada(null);
+      marcarBorradorRestaurado(false);
+      return;
     }
-  }, [abierto, productoIdInicial, productos, productosConReceta]);
 
-  // Manejo de la tecla Escape para accesibilidad
+    if (claveInicializada === claveBorrador) return;
+
+    const borrador = leerBorrador();
+    const productoPorDefecto = loteAEditar
+      ? loteAEditar.productoId
+      : productoIdInicial && productosConReceta.some((p) => p.id === productoIdInicial)
+      ? productoIdInicial
+      : productosConReceta.length > 0
+      ? productosConReceta[0].id
+      : '';
+
+    const iniciales: BorradorProduccion = borrador ?? (
+      loteAEditar
+        ? {
+            productoSeleccionadoId: loteAEditar.productoId,
+            cantidadElaborada: String(loteAEditar.cantidadElaborada),
+            fecha: loteAEditar.fecha || obtenerFechaHoyLocal(),
+            observaciones: loteAEditar.observaciones || '',
+            confirmarStockInsuficiente: false,
+          }
+        : {
+            productoSeleccionadoId: productoPorDefecto,
+            cantidadElaborada: '5',
+            fecha: obtenerFechaHoyLocal(),
+            observaciones: '',
+            confirmarStockInsuficiente: false,
+          }
+    );
+
+    setErrorValidacion(null);
+    setProductoSeleccionadoId(iniciales.productoSeleccionadoId);
+    setCantidadElaborada(iniciales.cantidadElaborada);
+    setFecha(iniciales.fecha || obtenerFechaHoyLocal());
+    setObservaciones(iniciales.observaciones);
+    setConfirmarStockInsuficiente(Boolean(iniciales.confirmarStockInsuficiente));
+    marcarBorradorRestaurado(Boolean(borrador));
+    snapshotInicialRef.current = JSON.stringify(iniciales);
+    setClaveInicializada(claveBorrador);
+
+    const timer = setTimeout(() => {
+      selectorProductoRef.current?.focus();
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [
+    abierto,
+    productoIdInicial,
+    loteAEditar,
+    claveInicializada,
+    claveBorrador,
+    leerBorrador,
+    marcarBorradorRestaurado,
+    productosConReceta,
+  ]);
+
+  // Completar producto inicial si las recetas terminan de cargar después de abrir
   useEffect(() => {
+    if (!abierto || claveInicializada !== claveBorrador) return;
+    if (!productoSeleccionadoId && productosConReceta.length > 0) {
+      const elegido =
+        productoIdInicial && productosConReceta.some((p) => p.id === productoIdInicial)
+          ? productoIdInicial
+          : productosConReceta[0].id;
+      setProductoSeleccionadoId(elegido);
+    }
+  }, [abierto, claveInicializada, claveBorrador, productoSeleccionadoId, productoIdInicial, productosConReceta]);
+
+  // Persistir borrador mientras el usuario edita
+  useEffect(() => {
+    if (!abierto || claveInicializada !== claveBorrador) return;
+    const actual: BorradorProduccion = {
+      productoSeleccionadoId,
+      cantidadElaborada,
+      fecha,
+      observaciones,
+      confirmarStockInsuficiente,
+    };
+    if (JSON.stringify(actual) === snapshotInicialRef.current) return;
+    guardarBorrador(actual);
+  }, [
+    abierto,
+    claveInicializada,
+    claveBorrador,
+    productoSeleccionadoId,
+    cantidadElaborada,
+    fecha,
+    observaciones,
+    confirmarStockInsuficiente,
+    guardarBorrador,
+  ]);
+
+  // Manejo separado de la tecla Escape para accesibilidad
+  useEffect(() => {
+    if (!abierto) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && abierto && !guardando) {
-        onCerrar();
+      if (e.key === 'Escape' && !guardando) {
+        handleCerrarYLimpiarRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [abierto, guardando, onCerrar]);
+  }, [abierto, guardando]);
+
+  const handleDescartarBorrador = () => {
+    limpiarBorrador();
+    const productoPorDefecto = loteAEditar
+      ? loteAEditar.productoId
+      : productoIdInicial && productosConReceta.some((p) => p.id === productoIdInicial)
+      ? productoIdInicial
+      : productosConReceta.length > 0
+      ? productosConReceta[0].id
+      : '';
+    const defaults: BorradorProduccion = loteAEditar
+      ? {
+          productoSeleccionadoId: loteAEditar.productoId,
+          cantidadElaborada: String(loteAEditar.cantidadElaborada),
+          fecha: loteAEditar.fecha || obtenerFechaHoyLocal(),
+          observaciones: loteAEditar.observaciones || '',
+          confirmarStockInsuficiente: false,
+        }
+      : {
+          productoSeleccionadoId: productoPorDefecto,
+          cantidadElaborada: '5',
+          fecha: obtenerFechaHoyLocal(),
+          observaciones: '',
+          confirmarStockInsuficiente: false,
+        };
+    setProductoSeleccionadoId(defaults.productoSeleccionadoId);
+    setCantidadElaborada(defaults.cantidadElaborada);
+    setFecha(defaults.fecha);
+    setObservaciones(defaults.observaciones);
+    setConfirmarStockInsuficiente(defaults.confirmarStockInsuficiente);
+    setErrorValidacion(null);
+    snapshotInicialRef.current = JSON.stringify(defaults);
+    selectorProductoRef.current?.focus();
+  };
 
   // Producto actualmente seleccionado
   const productoSeleccionado = useMemo(() => {
@@ -95,16 +243,95 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
     return isNaN(parsed) || parsed < 0 ? 0 : parsed;
   }, [cantidadElaborada]);
 
-  // Simulador de consumo de ingredientes en vivo
+  const esEdicionMismoProducto = Boolean(
+    loteAEditar && productoSeleccionado && productoSeleccionado.id === loteAEditar.productoId
+  );
+
+  // Simulador de consumo de ingredientes en vivo (con delta neto cuando se edita un lote)
   const resumenConsumo = useMemo(() => {
     if (!productoSeleccionado) return null;
+
+    if (!loteAEditar) {
+      return calcularConsumoIngredientes(
+        productoSeleccionado.id,
+        productoSeleccionado.ingredientes,
+        cantidadNumerica,
+        materiasPrimas
+      );
+    }
+
+    // Consumo previo del lote editado (snapshot inmutable si existe, o receta actual del producto previo)
+    const mapaConsumoPrevio = new Map<string, number>();
+    if (loteAEditar.consumosSnapshot && loteAEditar.consumosSnapshot.length > 0) {
+      for (const snap of loteAEditar.consumosSnapshot) {
+        mapaConsumoPrevio.set(
+          snap.materiaPrimaId,
+          (mapaConsumoPrevio.get(snap.materiaPrimaId) ?? 0) + Number(snap.cantidadTotal || 0)
+        );
+      }
+    } else {
+      const productoPrevio = productos.find((p) => p.id === loteAEditar.productoId);
+      if (productoPrevio) {
+        for (const ing of productoPrevio.ingredientes) {
+          const prevTotal =
+            Math.round(Number(ing.cantidad || 0) * loteAEditar.cantidadElaborada * 10000) / 10000;
+          mapaConsumoPrevio.set(
+            ing.materiaPrimaId,
+            (mapaConsumoPrevio.get(ing.materiaPrimaId) ?? 0) + prevTotal
+          );
+        }
+      }
+    }
+
+    const mapaMaterias = new Map<string, MateriaPrima>(materiasPrimas.map((m) => [m.id, m]));
+
+    if (esEdicionMismoProducto) {
+      const ingredientes = productoSeleccionado.ingredientes.map((item) => {
+        const materia = mapaMaterias.get(item.materiaPrimaId);
+        const stockActual = materia ? Number(materia.stockActual) : 0;
+        const requeridaPorUnidad = Number(item.cantidad) || 0;
+        const consumoNuevo =
+          Math.round(requeridaPorUnidad * cantidadNumerica * 10000) / 10000;
+        const consumoPrevio = mapaConsumoPrevio.get(item.materiaPrimaId) ?? 0;
+        const deltaNeto = Math.round((consumoNuevo - consumoPrevio) * 10000) / 10000;
+        const remanente = Math.round((stockActual - deltaNeto) * 10000) / 10000;
+        const insuficiente = deltaNeto > 0 && remanente < 0;
+
+        return {
+          materiaPrimaId: item.materiaPrimaId,
+          nombreMateriaPrima: item.nombreMateriaPrima || materia?.nombre || 'Insumo',
+          cantidadRequeridaPorUnidad: requeridaPorUnidad,
+          cantidadTotalConsumida: deltaNeto,
+          unidadMedida: item.unidadMedida || materia?.unidadMedida || 'u',
+          stockActualDisponible: stockActual,
+          stockRemanenteProyectado: remanente,
+          insuficiente,
+        };
+      });
+
+      return {
+        productoId: productoSeleccionado.id,
+        cantidadElaborada: cantidadNumerica,
+        ingredientes,
+        hayStockInsuficiente: ingredientes.some((i) => i.insuficiente),
+      };
+    }
+
+    // Si cambió de producto al editar, reponemos virtualmente el consumo previo antes de simular el nuevo plato
+    const materiasConRestitucion = materiasPrimas.map((mp) => {
+      const restituir = mapaConsumoPrevio.get(mp.id) ?? 0;
+      return restituir > 0
+        ? { ...mp, stockActual: Math.round((mp.stockActual + restituir) * 10000) / 10000 }
+        : mp;
+    });
+
     return calcularConsumoIngredientes(
       productoSeleccionado.id,
       productoSeleccionado.ingredientes,
       cantidadNumerica,
-      materiasPrimas
+      materiasConRestitucion
     );
-  }, [productoSeleccionado, cantidadNumerica, materiasPrimas]);
+  }, [productoSeleccionado, cantidadNumerica, materiasPrimas, loteAEditar, productos, esEdicionMismoProducto]);
 
   if (!abierto) return null;
 
@@ -146,12 +373,13 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
         {
           productoId: productoSeleccionadoId,
           cantidadElaborada: cantidadNumerica,
-          fecha: fecha || new Date().toISOString().split('T')[0],
+          fecha: fecha || obtenerFechaHoyLocal(),
           observaciones: observaciones.trim() || undefined,
         },
         productoSeleccionado.ingredientes
       );
-      onCerrar();
+      limpiarBorrador();
+      onCerrarRef.current();
     } catch (err) {
       const mensaje =
         err instanceof Error ? err.message : 'Error al registrar el lote de producción.';
@@ -175,7 +403,7 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
       aria-modal="true"
       aria-labelledby="titulo-modal-produccion"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !guardando) onCerrar();
+        if (e.target === e.currentTarget && !guardando) handleCerrarYLimpiar();
       }}
     >
       <div
@@ -195,10 +423,12 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
             </div>
             <div>
               <h2 id="titulo-modal-produccion" className="font-titular font-bold text-stone-900 text-lg sm:text-xl">
-                Cocinar Lote de Producción
+                {loteAEditar ? 'Editar Lote de Producción' : 'Cocinar Lote de Producción'}
               </h2>
               <p className="text-xs text-stone-500">
-                Descuenta materias primas y suma producto al freezer
+                {loteAEditar
+                  ? 'Modificá cantidad, fecha o plato y recalculá automáticamente el stock'
+                  : 'Descuenta materias primas y suma producto al freezer'}
               </p>
             </div>
           </div>
@@ -213,7 +443,7 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
 
           <button
             type="button"
-            onClick={onCerrar}
+            onClick={handleCerrarYLimpiar}
             disabled={guardando}
             aria-label="Cerrar modal"
             className="min-h-[40px] min-w-[40px] flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 active:bg-stone-200 active:scale-95 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:pointer-events-none"
@@ -224,6 +454,20 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
 
         {/* Cuerpo del Formulario */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-4">
+          {borradorRestaurado && (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-50 border border-amber-300/80 rounded-lg text-xs text-amber-900">
+              <span className="font-medium">Borrador restaurado</span>
+              <button
+                type="button"
+                onClick={handleDescartarBorrador}
+                disabled={guardando}
+                className="px-2 py-0.5 rounded font-semibold text-marca-tomate bg-white border border-marca-tomate/30 hover:bg-red-50 active:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Descartar
+              </button>
+            </div>
+          )}
+
           {errorValidacion && (
             <div
               role="alert"
@@ -347,13 +591,19 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
 
           {/* 4. Simulador en Vivo de Materias Primas a Consumir */}
           {resumenConsumo && resumenConsumo.ingredientes.length > 0 && (
-            <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-2.5 shadow-xs">
+            <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-2.5 shadow-sm">
               <div className="flex items-center justify-between border-b border-stone-100 pb-2">
                 <span className="text-xs font-bold text-stone-800">
-                  Insumos a descontar según receta
+                  {esEdicionMismoProducto
+                    ? 'Variación neta de insumos (edición)'
+                    : 'Insumos a descontar según receta'}
                 </span>
                 <span className="text-[11px] text-stone-500">
-                  {resumenConsumo.ingredientes.length} materias primas
+                  {esEdicionMismoProducto && loteAEditar
+                    ? `Dif. lote: ${
+                        cantidadNumerica - loteAEditar.cantidadElaborada >= 0 ? '+' : ''
+                      }${Math.round((cantidadNumerica - loteAEditar.cantidadElaborada) * 10000) / 10000}`
+                    : `${resumenConsumo.ingredientes.length} materias primas`}
                 </span>
               </div>
 
@@ -378,10 +628,19 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
                     <div className="text-right shrink-0">
                       <span
                         className={`font-bold ${
-                          ing.insuficiente ? 'text-marca-tomate' : 'text-stone-900'
+                          ing.insuficiente
+                            ? 'text-marca-tomate'
+                            : ing.cantidadTotalConsumida < 0
+                            ? 'text-emerald-700'
+                            : 'text-stone-900'
                         }`}
                       >
-                        -{ing.cantidadTotalConsumida} {ing.unidadMedida}
+                        {ing.cantidadTotalConsumida < 0
+                          ? `+${Math.abs(ing.cantidadTotalConsumida)}`
+                          : ing.cantidadTotalConsumida === 0
+                          ? '0'
+                          : `-${ing.cantidadTotalConsumida}`}{' '}
+                        {ing.unidadMedida}
                       </span>
                       <p
                         className={`text-[10px] font-medium ${
@@ -437,7 +696,7 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
               type="button"
               variante="cancelar"
               tamano="mediano"
-              onClick={onCerrar}
+              onClick={handleCerrarYLimpiar}
               disabled={guardando}
             >
               Cancelar
@@ -448,7 +707,7 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
               tamano="mediano"
               disabled={guardando || productosConReceta.length === 0}
             >
-              {guardando ? 'Guardando...' : 'Asentar Producción'}
+              {guardando ? 'Guardando...' : loteAEditar ? 'Guardar Cambios' : 'Asentar Producción'}
             </Boton>
           </div>
         </form>

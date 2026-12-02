@@ -69,6 +69,10 @@ export const calcularResumenFinanciero = (
   ventas: Venta[],
   clientes: Cliente[]
 ): ResumenFinancieroVentas => {
+  const totalFacturado = ventas
+    .filter((v) => v.estadoPago !== 'Regalo')
+    .reduce((sum, v) => sum + (v.total || 0), 0);
+
   const totalCobrado = ventas
     .filter((v) => v.estadoPago === 'Cobrado')
     .reduce((sum, v) => sum + (v.total || 0), 0);
@@ -79,6 +83,7 @@ export const calcularResumenFinanciero = (
   const clientesConDeuda = clientes.filter((c) => c.saldoPendiente > 0).length;
 
   return {
+    totalFacturado: Math.round(totalFacturado * 100) / 100,
     totalCobrado: Math.round(totalCobrado * 100) / 100,
     totalPendiente: Math.round(totalPendiente * 100) / 100,
     totalVentas: ventas.length,

@@ -4,7 +4,7 @@ export interface MateriaPrima {
   id: string;
   nombre: string;
   unidadMedida: UnidadMedida;
-  costoUnitario: number; // Precio por gramo, mililitro o unidad
+  costoUnitario: number; // Precio por gramo, mililitro, unidad, kilogramo o litro (g, ml, u, kg, l)
   stockActual: number;
   stockMinimo: number;
   fechaCreacion?: string;

@@ -48,9 +48,9 @@ export function calcularConsumoIngredientes(
     const stockActual = materia ? Number(materia.stockActual) : 0;
     const requeridaPorUnidad = Number(item.cantidad) || 0;
 
-    // Consumo total redondeado a 3 decimales
-    const consumoTotal = Math.round(requeridaPorUnidad * cantidadValida * 1000) / 1000;
-    const remanente = Math.round((stockActual - consumoTotal) * 1000) / 1000;
+    // Consumo total redondeado a 4 decimales (NUMERIC(12, 4))
+    const consumoTotal = Math.round(requeridaPorUnidad * cantidadValida * 10000) / 10000;
+    const remanente = Math.round((stockActual - consumoTotal) * 10000) / 10000;
     const insuficiente = remanente < 0;
 
     return {
@@ -92,7 +92,7 @@ export function calcularVariacionAjusteStock(
 ): number {
   const actual = Number(stockActual) || 0;
   const nuevo = Number(nuevoStock) || 0;
-  return Math.round((nuevo - actual) * 1000) / 1000;
+  return Math.round((nuevo - actual) * 10000) / 10000;
 }
 
 export interface ResultadoValidacionAjuste {
@@ -135,7 +135,7 @@ export function validarDatosAjusteStock(
 
   return {
     valido: true,
-    nuevoStockNormalizado: Math.round(num * 1000) / 1000,
+    nuevoStockNormalizado: Math.round(num * 10000) / 10000,
   };
 }
 

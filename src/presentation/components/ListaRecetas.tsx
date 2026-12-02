@@ -97,7 +97,7 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
     return Math.round((sumaMargenes / recetasConCosteo.length) * 10) / 10;
   }, [recetasConCosteo, gastoFijoPorcion]);
 
-  if (cargando) {
+  if (cargando && productos.length === 0) {
     return (
       <div className="space-y-4 py-4" role="status" aria-label="Cargando recetas y costos">
         <div className="h-20 bg-stone-200/70 animate-pulse rounded-xl" />
@@ -109,7 +109,7 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
     );
   }
 
-  if (error) {
+  if (error && productos.length === 0) {
     return (
       <div
         role="alert"
@@ -131,10 +131,33 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
 
   return (
     <section className="space-y-4" aria-label="Módulo de Recetas y Costeo">
+      {error && productos.length > 0 && (
+        <div
+          role="alert"
+          className="p-3.5 bg-red-50/95 border border-marca-tomate/35 rounded-xl text-stone-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm"
+        >
+          <div className="flex items-center gap-2 text-xs text-marca-tomate font-semibold">
+            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <span>{error}</span>
+          </div>
+          {onReintentar && (
+            <button
+              type="button"
+              onClick={onReintentar}
+              disabled={cargando}
+              className="self-start sm:self-auto px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-marca-canela border border-marca-canela/40 hover:bg-marca-canela/10 active:bg-marca-canela/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+            >
+              Reintentar
+            </button>
+          )}
+        </div>
+      )}
       {/* Cabecera de módulo con estética de obrador */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#FAF7EA]/95 border border-stone-200/80 p-4 sm:p-5 rounded-xl shadow-xs">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#FAF7EA]/95 border border-stone-200/80 p-4 sm:p-5 rounded-xl shadow-sm">
         <div className="flex items-start gap-3 min-w-0">
-          <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-marca-tomate text-white shadow-xs shrink-0">
+          <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-marca-tomate text-white shadow-sm shrink-0">
             <svg
               className="w-5 h-5 sm:w-6 sm:h-6"
               fill="none"
@@ -172,12 +195,12 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
           </svg>
-          <span>+ Nueva Receta</span>
+          <span>Nueva Receta</span>
         </button>
       </div>
 
       {/* Banner / Tarjeta de Gasto Fijo y Resumen del Obrador */}
-      <div className="bg-[#FAF7EA]/95 border border-stone-200/80 rounded-xl p-4 sm:p-5 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="bg-[#FAF7EA]/95 border border-stone-200/80 rounded-xl p-4 sm:p-5 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
         {/* Costo Fijo por Porción */}
         <div className="flex items-start gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
@@ -195,7 +218,7 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
               <span className="text-xs font-bold text-stone-900 uppercase tracking-wide">
                 Gasto Fijo por Porción:
               </span>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-white text-marca-canela border border-amber-300 shadow-2xs">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-white text-marca-canela border border-amber-300 shadow-sm">
                 {formatearMoneda(gastoFijoPorcion)} / porción
               </span>
               {onConfigurarGastoFijo && (
@@ -263,7 +286,7 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
           placeholder="Buscar receta o ingrediente (ej. Raviolones, Espinaca, Ricotta...)"
-          className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl bg-white/95 text-stone-900 border border-stone-200/80 placeholder-stone-400 shadow-2xs transition-colors duration-150 hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:border-transparent disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed"
+          className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl bg-white/95 text-stone-900 border border-stone-200/80 placeholder-stone-400 shadow-sm transition-colors duration-150 hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:border-transparent disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed"
         />
       </div>
 
@@ -300,7 +323,7 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
 
       {/* Listado de Recetas o Estado Vacío */}
       {productosFiltrados.length === 0 ? (
-        <div className="text-center py-10 px-4 bg-white/95 backdrop-blur-sm rounded-xl border border-stone-200/80 shadow-xs">
+        <div className="text-center py-10 px-4 bg-white/95 backdrop-blur-sm rounded-xl border border-stone-200/80 shadow-sm">
           <img
             src={busqueda || categoriaSeleccionada !== 'Todas' ? '/personajes/Recurso 10.svg' : '/personajes/Recurso 9.svg'}
             alt="Ilustración decorativa de cocina"
@@ -336,7 +359,7 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
               </svg>
-              <span>+ Cargar primera receta</span>
+              <span>Cargar primera receta</span>
             </button>
           )}
         </div>

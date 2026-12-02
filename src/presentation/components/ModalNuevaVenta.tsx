@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Producto } from '../../domain/models/producto.ts';
 import { Cliente } from '../../domain/models/cliente.ts';
 import {
+  Venta,
   NuevaVentaInput,
   EstadoCobranza,
   MetodoPago,
@@ -10,6 +11,8 @@ import {
   calcularTotalVenta,
   verificarDisponibilidadStock,
 } from '../../domain/services/ventaServicio.ts';
+import { obtenerFechaHoyLocal } from '../../domain/utils/fechas.ts';
+import { useBorradorFormulario } from '../hooks/useBorradorFormulario.ts';
 import { Boton } from './Boton.tsx';
 
 export interface ItemVentaSeleccionado {
@@ -18,8 +21,23 @@ export interface ItemVentaSeleccionado {
   precioUnitario: number;
 }
 
+interface ItemVentaForm extends ItemVentaSeleccionado {
+  cantidadTexto: string;
+  precioUnitarioTexto: string;
+}
+
+interface BorradorNuevaVenta {
+  clienteId: string;
+  fecha: string;
+  estadoCobranza: EstadoCobranza;
+  metodoPago: MetodoPago;
+  items: ItemVentaForm[];
+}
+
 export interface ModalNuevaVentaProps {
   abierto: boolean;
+  ventaAEditar?: Venta | null;
+  clienteRecienCreadoId?: string | null;
   clientes: Cliente[];
   productos: Producto[];
   onCerrar: () => void;
@@ -29,6 +47,8 @@ export interface ModalNuevaVentaProps {
 
 export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
   abierto,
+  ventaAEditar = null,
+  clienteRecienCreadoId = null,
   clientes,
   productos,
   onCerrar,
@@ -39,7 +59,7 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
   const [fecha, setFecha] = useState<string>('');
   const [estadoCobranza, setEstadoCobranza] = useState<EstadoCobranza>('Cobrado');
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('Efectivo');
-  const [items, setItems] = useState<ItemVentaSeleccionado[]>([]);
+  const [items, setItems] = useState<ItemVentaForm[]>([]);
 
   // Estado para el selector de producto a agregar
   const [productoAAgregarId, setProductoAAgregarId] = useState<string>('');
@@ -48,54 +68,240 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
   const [confirmarStockInsuficiente, setConfirmarStockInsuficiente] = useState<boolean>(false);
   const [guardando, setGuardando] = useState<boolean>(false);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
+  const [claveInicializada, setClaveInicializada] = useState<string | null>(null);
 
   const selectClienteRef = useRef<HTMLSelectElement>(null);
+  const onCerrarRef = useRef(onCerrar);
+  const snapshotInicialRef = useRef<string>('');
+  const clienteCreadoAplicadoRef = useRef<string | null>(null);
 
-  // Inicialización de campos al abrir
+  const claveBorrador = ventaAEditar ? `venta_${ventaAEditar.id}` : 'venta_nuevo';
+  const esVentaSaldadaCtaCte = Boolean(
+    ventaAEditar?.esCuentaCorriente && ventaAEditar.estadoPago === 'Cobrado'
+  );
+  const {
+    borradorRestaurado,
+    leerBorrador,
+    guardarBorrador,
+    limpiarBorrador,
+    marcarBorradorRestaurado,
+  } = useBorradorFormulario<BorradorNuevaVenta>(claveBorrador);
+
   useEffect(() => {
-    if (abierto) {
-      setClienteId('');
-      const hoy = new Date().toISOString().split('T')[0];
-      setFecha(hoy);
-      setEstadoCobranza('Cobrado');
-      setMetodoPago('Efectivo');
-      setItems([]);
-      setConfirmarStockInsuficiente(false);
-      setErrorValidacion(null);
-      setCantidadAAgregar('1');
+    onCerrarRef.current = onCerrar;
+  }, [onCerrar]);
 
-      if (productos.length > 0) {
-        setProductoAAgregarId(productos[0].id);
-      } else {
-        setProductoAAgregarId('');
-      }
+  const handleCerrarYLimpiar = () => {
+    if (guardando) return;
+    limpiarBorrador();
+    onCerrarRef.current();
+  };
 
-      setTimeout(() => {
-        selectClienteRef.current?.focus();
-      }, 50);
+  const handleCerrarYLimpiarRef = useRef(handleCerrarYLimpiar);
+  useEffect(() => {
+    handleCerrarYLimpiarRef.current = handleCerrarYLimpiar;
+  });
+
+  // Inicialización de campos únicamente en transición abierto: false -> true o cambio de ventaAEditar
+  useEffect(() => {
+    if (!abierto) {
+      setClaveInicializada(null);
+      clienteCreadoAplicadoRef.current = null;
+      marcarBorradorRestaurado(false);
+      return;
     }
-  }, [abierto, productos]);
 
-  // Soporte de tecla Escape
+    if (claveInicializada === claveBorrador) return;
+
+    const borrador = leerBorrador();
+    const hoy = obtenerFechaHoyLocal();
+    const iniciales: BorradorNuevaVenta = borrador
+      ? {
+          clienteId: borrador.clienteId || '',
+          fecha: borrador.fecha || hoy,
+          estadoCobranza: borrador.estadoCobranza || 'Cobrado',
+          metodoPago: borrador.metodoPago || 'Efectivo',
+          items: Array.isArray(borrador.items)
+            ? borrador.items.map((it) => ({
+                productoId: it.productoId,
+                cantidad: it.cantidad,
+                precioUnitario: it.precioUnitario,
+                cantidadTexto: it.cantidadTexto ?? String(it.cantidad),
+                precioUnitarioTexto: it.precioUnitarioTexto ?? String(it.precioUnitario),
+              }))
+            : [],
+        }
+      : ventaAEditar
+      ? {
+          clienteId: ventaAEditar.clienteId || '',
+          fecha: ventaAEditar.fecha || hoy,
+          estadoCobranza: ventaAEditar.estadoPago,
+          metodoPago: ventaAEditar.metodoPago || 'Efectivo',
+          items: ventaAEditar.items.map((it) => ({
+            productoId: it.productoId,
+            cantidad: it.cantidad,
+            precioUnitario: it.precioUnitario,
+            cantidadTexto: String(it.cantidad),
+            precioUnitarioTexto: String(it.precioUnitario),
+          })),
+        }
+      : {
+          clienteId: '',
+          fecha: hoy,
+          estadoCobranza: 'Cobrado',
+          metodoPago: 'Efectivo',
+          items: [],
+        };
+
+    setClienteId(iniciales.clienteId);
+    setFecha(iniciales.fecha);
+    setEstadoCobranza(iniciales.estadoCobranza);
+    setMetodoPago(iniciales.metodoPago);
+    setItems(iniciales.items);
+    setConfirmarStockInsuficiente(false);
+    setErrorValidacion(null);
+    setCantidadAAgregar('1');
+    setProductoAAgregarId(productos.length > 0 ? productos[0].id : '');
+    marcarBorradorRestaurado(Boolean(borrador));
+    snapshotInicialRef.current = JSON.stringify(iniciales);
+    setClaveInicializada(claveBorrador);
+
+    const timer = setTimeout(() => {
+      selectClienteRef.current?.focus();
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [
+    abierto,
+    ventaAEditar,
+    claveInicializada,
+    claveBorrador,
+    leerBorrador,
+    marcarBorradorRestaurado,
+    productos,
+  ]);
+
+  // Auto-seleccionar cliente recién creado desde el acceso rápido "+ Nuevo cliente"
   useEffect(() => {
+    if (!abierto || !clienteRecienCreadoId) return;
+    if (clienteCreadoAplicadoRef.current === clienteRecienCreadoId) return;
+    if (clientes.some((c) => c.id === clienteRecienCreadoId)) {
+      clienteCreadoAplicadoRef.current = clienteRecienCreadoId;
+      setClienteId(clienteRecienCreadoId);
+    }
+  }, [abierto, clienteRecienCreadoId, clientes]);
+
+  // Sincronizar selector de producto cuando llegan productos sin alterar el resto del formulario
+  useEffect(() => {
+    if (!abierto) return;
+    if (productos.length > 0) {
+      const existe = productos.some((p) => p.id === productoAAgregarId);
+      if (!existe) {
+        setProductoAAgregarId(productos[0].id);
+      }
+    } else if (productoAAgregarId !== '') {
+      setProductoAAgregarId('');
+    }
+  }, [abierto, productos, productoAAgregarId]);
+
+  // Persistir borrador mientras el usuario edita
+  useEffect(() => {
+    if (!abierto || claveInicializada !== claveBorrador) return;
+    const actual: BorradorNuevaVenta = {
+      clienteId,
+      fecha,
+      estadoCobranza,
+      metodoPago,
+      items,
+    };
+    if (JSON.stringify(actual) === snapshotInicialRef.current) return;
+    guardarBorrador(actual);
+  }, [
+    abierto,
+    claveInicializada,
+    claveBorrador,
+    clienteId,
+    fecha,
+    estadoCobranza,
+    metodoPago,
+    items,
+    guardarBorrador,
+  ]);
+
+  // Soporte separado de tecla Escape
+  useEffect(() => {
+    if (!abierto) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && abierto && !guardando) {
-        onCerrar();
+      if (e.key === 'Escape' && !guardando) {
+        handleCerrarYLimpiarRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [abierto, guardando, onCerrar]);
+  }, [abierto, guardando]);
+
+  const handleDescartarBorrador = () => {
+    limpiarBorrador();
+    const hoy = obtenerFechaHoyLocal();
+    const defaults: BorradorNuevaVenta = ventaAEditar
+      ? {
+          clienteId: ventaAEditar.clienteId || '',
+          fecha: ventaAEditar.fecha || hoy,
+          estadoCobranza: ventaAEditar.estadoPago,
+          metodoPago: ventaAEditar.metodoPago || 'Efectivo',
+          items: ventaAEditar.items.map((it) => ({
+            productoId: it.productoId,
+            cantidad: it.cantidad,
+            precioUnitario: it.precioUnitario,
+            cantidadTexto: String(it.cantidad),
+            precioUnitarioTexto: String(it.precioUnitario),
+          })),
+        }
+      : {
+          clienteId: '',
+          fecha: hoy,
+          estadoCobranza: 'Cobrado',
+          metodoPago: 'Efectivo',
+          items: [],
+        };
+    setClienteId(defaults.clienteId);
+    setFecha(defaults.fecha);
+    setEstadoCobranza(defaults.estadoCobranza);
+    setMetodoPago(defaults.metodoPago);
+    setItems(defaults.items);
+    setConfirmarStockInsuficiente(false);
+    setErrorValidacion(null);
+    setCantidadAAgregar('1');
+    snapshotInicialRef.current = JSON.stringify(defaults);
+    selectClienteRef.current?.focus();
+  };
 
   // Mapa de productos por ID para acceso rápido
   const mapaProductos = useMemo(() => {
     return new Map<string, Producto>(productos.map((p) => [p.id, p]));
   }, [productos]);
 
+  // Al editar una venta, devolvemos virtualmente sus cantidades previas al freezer para verificar disponibilidad real
+  const productosConStockAjustado = useMemo(() => {
+    if (!ventaAEditar) return productos;
+    const previasPorProducto = new Map<string, number>();
+    for (const it of ventaAEditar.items) {
+      previasPorProducto.set(
+        it.productoId,
+        (previasPorProducto.get(it.productoId) ?? 0) + Number(it.cantidad || 0)
+      );
+    }
+    return productos.map((p) => {
+      const previa = previasPorProducto.get(p.id) ?? 0;
+      return previa > 0
+        ? { ...p, stockActual: Math.round((p.stockActual + previa) * 10000) / 10000 }
+        : p;
+    });
+  }, [productos, ventaAEditar]);
+
   // Verificación de disponibilidad de stock en el freezer
   const disponibilidadStock = useMemo(() => {
-    return verificarDisponibilidadStock(items, productos);
-  }, [items, productos]);
+    return verificarDisponibilidadStock(items, productosConStockAjustado);
+  }, [items, productosConStockAjustado]);
 
   const hayStockInsuficiente = useMemo(() => {
     return disponibilidadStock.some((d) => !d.suficiente);
@@ -127,9 +333,11 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
       const existeIndex = prev.findIndex((it) => it.productoId === prod.id);
       if (existeIndex >= 0) {
         const copia = [...prev];
+        const nuevaCantidad = Math.round((copia[existeIndex].cantidad + cant) * 1000) / 1000;
         copia[existeIndex] = {
           ...copia[existeIndex],
-          cantidad: Math.round((copia[existeIndex].cantidad + cant) * 1000) / 1000,
+          cantidad: nuevaCantidad,
+          cantidadTexto: nuevaCantidad.toString(),
         };
         return copia;
       }
@@ -138,7 +346,9 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
         {
           productoId: prod.id,
           cantidad: cant,
+          cantidadTexto: cant.toString(),
           precioUnitario: prod.precioLista,
+          precioUnitarioTexto: prod.precioLista.toString(),
         },
       ];
     });
@@ -146,25 +356,49 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
     setCantidadAAgregar('1');
   };
 
-  const handleModificarCantidad = (productoId: string, delta: number) => {
+  const handleModificarCantidad = (productoId: string, direccion: 1 | -1) => {
     setItems((prev) =>
-      prev
-        .map((it) => {
-          if (it.productoId === productoId) {
-            const nueva = Math.round((it.cantidad + delta) * 1000) / 1000;
-            return nueva > 0 ? { ...it, cantidad: nueva } : null;
-          }
-          return it;
-        })
-        .filter((it): it is ItemVentaSeleccionado => it !== null)
+      prev.map((it) => {
+        if (it.productoId !== productoId) return it;
+        const paso =
+          direccion === 1
+            ? 1
+            : it.cantidad > 1
+            ? -1
+            : it.cantidad > 0.5
+            ? -0.5
+            : -0.1;
+        const nueva = Math.max(0.01, Math.round((it.cantidad + paso) * 1000) / 1000);
+        return {
+          ...it,
+          cantidad: nueva,
+          cantidadTexto: nueva.toString(),
+        };
+      })
+    );
+  };
+
+  const handleModificarCantidadTexto = (productoId: string, nuevaCantidadStr: string) => {
+    const parsed = parseFloat(nuevaCantidadStr);
+    const cantidad = nuevaCantidadStr.trim() === '' || isNaN(parsed) || parsed < 0 ? 0 : parsed;
+    setItems((prev) =>
+      prev.map((it) =>
+        it.productoId === productoId
+          ? { ...it, cantidadTexto: nuevaCantidadStr, cantidad }
+          : it
+      )
     );
   };
 
   const handleModificarPrecio = (productoId: string, nuevoPrecioStr: string) => {
     const parsed = parseFloat(nuevoPrecioStr);
-    const precio = isNaN(parsed) || parsed < 0 ? 0 : parsed;
+    const precio = nuevoPrecioStr.trim() === '' || isNaN(parsed) || parsed < 0 ? 0 : parsed;
     setItems((prev) =>
-      prev.map((it) => (it.productoId === productoId ? { ...it, precioUnitario: precio } : it))
+      prev.map((it) =>
+        it.productoId === productoId
+          ? { ...it, precioUnitarioTexto: nuevoPrecioStr, precioUnitario: precio }
+          : it
+      )
     );
   };
 
@@ -180,11 +414,42 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
       return;
     }
 
+    const tieneCantidadInvalida = items.some((it) => {
+      const cant = parseFloat(it.cantidadTexto);
+      return it.cantidadTexto.trim() === '' || isNaN(cant) || cant <= 0;
+    });
+    if (tieneCantidadInvalida) {
+      setErrorValidacion('La cantidad de cada producto debe ser mayor a cero.');
+      return;
+    }
+
+    const tienePrecioInvalido = items.some((it) => {
+      const precio = parseFloat(it.precioUnitarioTexto);
+      return it.precioUnitarioTexto.trim() === '' || isNaN(precio) || precio < 0;
+    });
+    if (tienePrecioInvalido) {
+      setErrorValidacion('Ingresá un precio unitario válido (mayor o igual a $0) para todos los productos.');
+      return;
+    }
+
     if (estadoCobranza === 'Pendiente' && !clienteId) {
       setErrorValidacion(
         'Para registrar una venta "Pendiente de cobro", debés seleccionar un cliente registrado.'
       );
       return;
+    }
+
+    if (esVentaSaldadaCtaCte && ventaAEditar) {
+      if (
+        totalVenta !== ventaAEditar.total ||
+        estadoCobranza !== ventaAEditar.estadoPago ||
+        (clienteId || null) !== (ventaAEditar.clienteId || null)
+      ) {
+        setErrorValidacion(
+          'Esta venta ya fue saldada desde Cuenta Corriente. No podés modificar el cliente, estado de cobro ni el total sin anular o editar el cobro primero.'
+        );
+        return;
+      }
     }
 
     if (hayStockInsuficiente && !confirmarStockInsuficiente) {
@@ -198,13 +463,18 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
     setErrorValidacion(null);
     try {
       await onGuardar({
-        fecha,
+        fecha: fecha || obtenerFechaHoyLocal(),
         clienteId: clienteId || null,
         estadoPago: estadoCobranza,
         metodoPago,
-        items,
+        items: items.map((it) => ({
+          productoId: it.productoId,
+          cantidad: it.cantidad,
+          precioUnitario: it.precioUnitario,
+        })),
       });
-      onCerrar();
+      limpiarBorrador();
+      onCerrarRef.current();
     } catch (err) {
       const mensaje = err instanceof Error ? err.message : 'Error al registrar la venta.';
       setErrorValidacion(mensaje);
@@ -231,7 +501,7 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
       aria-modal="true"
       aria-labelledby="titulo-modal-venta"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !guardando) onCerrar();
+        if (e.target === e.currentTarget && !guardando) handleCerrarYLimpiar();
       }}
     >
       <div
@@ -251,9 +521,13 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
             </div>
             <div>
               <h2 id="titulo-modal-venta" className="font-titular font-bold text-stone-900 text-lg sm:text-xl">
-                Nueva Venta de Mostrador
+                {ventaAEditar ? 'Editar Venta de Mostrador' : 'Nueva Venta de Mostrador'}
               </h2>
-              <p className="text-xs text-stone-500">Salida de congelados y cobro al cliente</p>
+              <p className="text-xs text-stone-500">
+                {ventaAEditar
+                  ? 'Actualizá fecha, método de pago o detalle del pedido'
+                  : 'Salida de congelados y cobro al cliente'}
+              </p>
             </div>
           </div>
 
@@ -267,7 +541,7 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
 
           <button
             type="button"
-            onClick={onCerrar}
+            onClick={handleCerrarYLimpiar}
             disabled={guardando}
             aria-label="Cerrar modal"
             className="min-h-[40px] min-w-[40px] flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 active:bg-stone-200 active:scale-95 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:pointer-events-none"
@@ -278,6 +552,32 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
 
         {/* Contenido del formulario */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-4">
+          {borradorRestaurado && (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-50 border border-amber-300/80 rounded-lg text-xs text-amber-900">
+              <span className="font-medium">Borrador restaurado</span>
+              <button
+                type="button"
+                onClick={handleDescartarBorrador}
+                disabled={guardando}
+                className="px-2 py-0.5 rounded font-semibold text-marca-tomate bg-white border border-marca-tomate/30 hover:bg-red-50 active:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Descartar
+              </button>
+            </div>
+          )}
+
+          {esVentaSaldadaCtaCte && (
+            <div
+              role="status"
+              className="p-3 bg-amber-50 border border-amber-300/80 rounded-xl text-xs text-amber-950 space-y-0.5"
+            >
+              <p className="font-bold">Venta saldada desde Cuenta Corriente</p>
+              <p className="text-[11px] text-amber-900">
+                Solo podés editar la fecha, el método de pago o ítems sin alterar el importe total ni el cliente. Para cambiar el total o reabrirla, anulá o editá el cobro primero.
+              </p>
+            </div>
+          )}
+
           {errorValidacion && (
             <div
               role="alert"
@@ -298,8 +598,8 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                   <button
                     type="button"
                     onClick={onAbrirNuevoCliente}
-                    disabled={guardando}
-                    className="text-[11px] text-marca-canela font-semibold hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-marca-canela rounded px-1"
+                    disabled={guardando || esVentaSaldadaCtaCte}
+                    className="text-[11px] text-marca-canela font-semibold hover:underline active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed rounded px-1"
                   >
                     + Nuevo cliente
                   </button>
@@ -310,7 +610,7 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                 ref={selectClienteRef}
                 value={clienteId}
                 onChange={(e) => setClienteId(e.target.value)}
-                disabled={guardando}
+                disabled={guardando || esVentaSaldadaCtaCte}
                 className={estiloInput}
               >
                 <option value="">Cliente Mostrador (Ocasional)</option>
@@ -370,10 +670,16 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                   <input
                     id="input-cantidad-agregar"
                     type="number"
-                    min="1"
+                    min="0.01"
                     step="any"
                     value={cantidadAAgregar}
                     onChange={(e) => setCantidadAAgregar(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAgregarProducto();
+                      }
+                    }}
                     disabled={guardando}
                     className={estiloInput}
                   />
@@ -447,7 +753,7 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                               Freezer: {prod?.stockActual ?? 0} {prod?.unidadVenta}
                             </span>
                             {insuficiente && (
-                              <span className="text-marca-otono font-semibold bg-orange-100/70 px-1.5 py-0.2 rounded text-[10px]">
+                              <span className="text-marca-otono font-semibold bg-orange-100/70 px-1.5 py-0.5 rounded text-[10px]">
                                 Falta stock ({stockInfo?.remanente} {prod?.unidadVenta})
                               </span>
                             )}
@@ -460,7 +766,7 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                           onClick={() => handleEliminarItem(it.productoId)}
                           disabled={guardando}
                           aria-label={`Quitar ${prod?.nombre} de la venta`}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-400 hover:text-marca-tomate active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate rounded-lg"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-400 hover:text-marca-tomate hover:bg-red-50 active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed rounded-lg"
                         >
                           🗑️
                         </button>
@@ -473,19 +779,30 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                           <button
                             type="button"
                             onClick={() => handleModificarCantidad(it.productoId, -1)}
-                            disabled={guardando || it.cantidad <= 1}
-                            className="w-7 h-7 flex items-center justify-center bg-stone-100 hover:bg-stone-200 active:bg-stone-300 rounded text-xs font-bold text-stone-700 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-marca-canela"
+                            disabled={guardando || it.cantidad <= 0.01}
+                            aria-label={`Disminuir cantidad de ${prod?.nombre || 'producto'}`}
+                            className="w-7 h-7 flex items-center justify-center bg-stone-100 hover:bg-stone-200 active:bg-stone-300 rounded text-xs font-bold text-stone-700 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela transition-colors"
                           >
                             -
                           </button>
-                          <span className="text-xs font-bold text-stone-800 px-1 min-w-[20px] text-center">
-                            {it.cantidad}
-                          </span>
+                          <input
+                            id={`input-cantidad-item-${it.productoId}`}
+                            name={`cantidadItem_${it.productoId}`}
+                            aria-label={`Cantidad para ${prod?.nombre || 'producto'}`}
+                            type="number"
+                            min="0.01"
+                            step="any"
+                            value={it.cantidadTexto}
+                            onChange={(e) => handleModificarCantidadTexto(it.productoId, e.target.value)}
+                            disabled={guardando}
+                            className="w-14 bg-stone-50 border border-stone-200 rounded px-1.5 py-1 text-xs font-bold text-stone-800 text-center hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed"
+                          />
                           <button
                             type="button"
                             onClick={() => handleModificarCantidad(it.productoId, 1)}
                             disabled={guardando}
-                            className="w-7 h-7 flex items-center justify-center bg-stone-100 hover:bg-stone-200 active:bg-stone-300 rounded text-xs font-bold text-stone-700 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-marca-canela"
+                            aria-label={`Aumentar cantidad de ${prod?.nombre || 'producto'}`}
+                            className="w-7 h-7 flex items-center justify-center bg-stone-100 hover:bg-stone-200 active:bg-stone-300 rounded text-xs font-bold text-stone-700 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela transition-colors"
                           >
                             +
                           </button>
@@ -509,10 +826,10 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                               type="number"
                               min="0"
                               step="any"
-                              value={it.precioUnitario}
+                              value={it.precioUnitarioTexto}
                               onChange={(e) => handleModificarPrecio(it.productoId, e.target.value)}
                               disabled={guardando}
-                              className="w-full bg-stone-50 border border-stone-200 rounded pl-5 pr-2 py-1 text-xs text-stone-800 text-right focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-marca-canela"
+                              className="w-full bg-stone-50 border border-stone-200 rounded pl-5 pr-2 py-1 text-xs text-stone-800 text-right hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed"
                             />
                           </div>
                         </div>
@@ -541,10 +858,10 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                 <button
                   type="button"
                   onClick={() => setEstadoCobranza('Cobrado')}
-                  disabled={guardando}
-                  className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-all min-h-[44px] flex items-center justify-center text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela ${
+                  disabled={guardando || esVentaSaldadaCtaCte}
+                  className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-all min-h-[44px] flex items-center justify-center text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed ${
                     estadoCobranza === 'Cobrado'
-                      ? 'bg-marca-lima text-stone-900 border-[#9eb754] shadow-xs'
+                      ? 'bg-marca-lima text-stone-900 border-[#9eb754] shadow-sm hover:bg-[#b5ce65] active:bg-[#a7c258]'
                       : 'bg-white text-stone-700 border-stone-300 hover:border-stone-400 active:bg-stone-50'
                   }`}
                 >
@@ -553,10 +870,10 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                 <button
                   type="button"
                   onClick={() => setEstadoCobranza('Pendiente')}
-                  disabled={guardando}
-                  className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-all min-h-[44px] flex items-center justify-center text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela ${
+                  disabled={guardando || esVentaSaldadaCtaCte}
+                  className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-all min-h-[44px] flex items-center justify-center text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed ${
                     estadoCobranza === 'Pendiente'
-                      ? 'bg-marca-otono text-white border-marca-otono shadow-xs'
+                      ? 'bg-marca-otono text-white border-marca-otono shadow-sm hover:bg-[#d35d24] active:bg-[#bf521d]'
                       : 'bg-white text-stone-700 border-stone-300 hover:border-stone-400 active:bg-stone-50'
                   }`}
                 >
@@ -565,10 +882,10 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                 <button
                   type="button"
                   onClick={() => setEstadoCobranza('Regalo')}
-                  disabled={guardando}
-                  className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-all min-h-[44px] flex items-center justify-center text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela ${
+                  disabled={guardando || esVentaSaldadaCtaCte}
+                  className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-all min-h-[44px] flex items-center justify-center text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed ${
                     estadoCobranza === 'Regalo'
-                      ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                      ? 'bg-purple-600 text-white border-purple-600 shadow-sm hover:bg-purple-700 active:bg-purple-800'
                       : 'bg-white text-stone-700 border-stone-300 hover:border-stone-400 active:bg-stone-50'
                   }`}
                 >
@@ -588,9 +905,9 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                     type="button"
                     onClick={() => setMetodoPago('Efectivo')}
                     disabled={guardando}
-                    className={`py-2 px-3 rounded-lg text-xs font-semibold border transition-all min-h-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela ${
+                    className={`py-2 px-3 rounded-lg text-xs font-semibold border transition-all min-h-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed ${
                       metodoPago === 'Efectivo'
-                        ? 'bg-marca-canela text-white border-marca-canela shadow-xs'
+                        ? 'bg-marca-canela text-white border-marca-canela shadow-sm hover:bg-[#8e5230] active:bg-[#7b4629]'
                         : 'bg-white text-stone-700 border-stone-300 hover:border-stone-400 active:bg-stone-50'
                     }`}
                   >
@@ -600,9 +917,9 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                     type="button"
                     onClick={() => setMetodoPago('Transferencia')}
                     disabled={guardando}
-                    className={`py-2 px-3 rounded-lg text-xs font-semibold border transition-all min-h-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela ${
+                    className={`py-2 px-3 rounded-lg text-xs font-semibold border transition-all min-h-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed ${
                       metodoPago === 'Transferencia'
-                        ? 'bg-marca-canela text-white border-marca-canela shadow-xs'
+                        ? 'bg-marca-canela text-white border-marca-canela shadow-sm hover:bg-[#8e5230] active:bg-[#7b4629]'
                         : 'bg-white text-stone-700 border-stone-300 hover:border-stone-400 active:bg-stone-50'
                     }`}
                   >
@@ -632,7 +949,7 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                   checked={confirmarStockInsuficiente}
                   onChange={(e) => setConfirmarStockInsuficiente(e.target.checked)}
                   disabled={guardando}
-                  className="rounded text-marca-canela focus:ring-marca-canela min-h-[20px] min-w-[20px]"
+                  className="rounded text-marca-canela hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed min-h-[20px] min-w-[20px]"
                 />
                 <span className="font-semibold text-stone-800 text-[11px]">
                   Confirmar venta y descontar stock igualmente
@@ -669,7 +986,7 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
               type="button"
               variante="cancelar"
               tamano="mediano"
-              onClick={onCerrar}
+              onClick={handleCerrarYLimpiar}
               disabled={guardando}
             >
               Cancelar
@@ -680,7 +997,11 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
               tamano="mediano"
               disabled={guardando || items.length === 0}
             >
-              {guardando ? 'Registrando...' : 'Confirmar Venta'}
+              {guardando
+                ? 'Guardando...'
+                : ventaAEditar
+                ? 'Guardar Cambios'
+                : 'Confirmar Venta'}
             </Boton>
           </div>
         </form>

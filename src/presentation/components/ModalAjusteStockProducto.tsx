@@ -5,6 +5,7 @@ import {
   AjusteStockProductoInput,
 } from '../../domain/models/producto.ts';
 import { calcularVariacionAjusteStock } from '../../domain/services/produccionServicio.ts';
+import { useBorradorFormulario } from '../hooks/useBorradorFormulario.ts';
 import { Boton } from './Boton.tsx';
 
 export interface ModalAjusteStockProductoProps {
@@ -12,6 +13,12 @@ export interface ModalAjusteStockProductoProps {
   producto: Producto | null;
   onCerrar: () => void;
   onGuardar: (input: AjusteStockProductoInput) => Promise<void>;
+}
+
+interface BorradorAjusteStock {
+  nuevoStock: string;
+  motivo: MotivoAjusteStock;
+  observaciones: string;
 }
 
 const MOTIVOS_AJUSTE: { id: MotivoAjusteStock; label: string; descripcion: string }[] = [
@@ -53,42 +60,115 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
   const [observaciones, setObservaciones] = useState<string>('');
   const [guardando, setGuardando] = useState<boolean>(false);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
+  const [claveInicializada, setClaveInicializada] = useState<string | null>(null);
 
   const inputStockRef = useRef<HTMLInputElement>(null);
   const elementoPrevioRef = useRef<HTMLElement | null>(null);
+  const onCerrarRef = useRef(onCerrar);
+  const snapshotInicialRef = useRef<string>('');
 
-  // Inicialización de valores al abrir el modal y restauración de foco
+  const productoId = producto?.id ?? null;
+  const claveBorrador = `ajuste_stock_${productoId || 'sin_id'}`;
+  const {
+    borradorRestaurado,
+    leerBorrador,
+    guardarBorrador,
+    limpiarBorrador,
+    marcarBorradorRestaurado,
+  } = useBorradorFormulario<BorradorAjusteStock>(claveBorrador);
+
   useEffect(() => {
-    if (abierto && producto) {
-      elementoPrevioRef.current = document.activeElement as HTMLElement | null;
-      setNuevoStock(producto.stockActual.toString());
-      setMotivo('Consumo personal');
-      setObservaciones('');
-      setErrorValidacion(null);
-      setGuardando(false);
+    onCerrarRef.current = onCerrar;
+  }, [onCerrar]);
 
-      setTimeout(() => {
-        if (inputStockRef.current) {
-          inputStockRef.current.focus();
-          inputStockRef.current.select();
-        }
-      }, 50);
-    } else if (!abierto && elementoPrevioRef.current) {
-      elementoPrevioRef.current.focus();
-      elementoPrevioRef.current = null;
+  const handleCerrarYLimpiar = () => {
+    if (guardando) return;
+    limpiarBorrador();
+    onCerrarRef.current();
+  };
+
+  const handleCerrarYLimpiarRef = useRef(handleCerrarYLimpiar);
+  useEffect(() => {
+    handleCerrarYLimpiarRef.current = handleCerrarYLimpiar;
+  });
+
+  // Inicialización de valores solo al abrir o cambiar producto.id y restauración de foco
+  useEffect(() => {
+    if (!abierto || !producto) {
+      if (claveInicializada !== null) {
+        setClaveInicializada(null);
+      }
+      marcarBorradorRestaurado(false);
+      if (!abierto && elementoPrevioRef.current) {
+        elementoPrevioRef.current.focus();
+        elementoPrevioRef.current = null;
+      }
+      return;
     }
-  }, [abierto, producto]);
+
+    if (claveInicializada === claveBorrador) return;
+
+    elementoPrevioRef.current = document.activeElement as HTMLElement | null;
+    const borrador = leerBorrador();
+    const iniciales: BorradorAjusteStock = borrador ?? {
+      nuevoStock: producto.stockActual.toString(),
+      motivo: 'Consumo personal',
+      observaciones: '',
+    };
+
+    setNuevoStock(iniciales.nuevoStock);
+    setMotivo(iniciales.motivo);
+    setObservaciones(iniciales.observaciones);
+    setErrorValidacion(null);
+    setGuardando(false);
+    marcarBorradorRestaurado(Boolean(borrador));
+    snapshotInicialRef.current = JSON.stringify(iniciales);
+    setClaveInicializada(claveBorrador);
+
+    const timer = setTimeout(() => {
+      if (inputStockRef.current) {
+        inputStockRef.current.focus();
+        inputStockRef.current.select();
+      }
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [abierto, productoId, claveInicializada, claveBorrador, leerBorrador, marcarBorradorRestaurado, producto]);
+
+  // Persistir borrador mientras el usuario edita
+  useEffect(() => {
+    if (!abierto || !producto || claveInicializada !== claveBorrador) return;
+    const actual: BorradorAjusteStock = { nuevoStock, motivo, observaciones };
+    if (JSON.stringify(actual) === snapshotInicialRef.current) return;
+    guardarBorrador(actual);
+  }, [abierto, producto, claveInicializada, claveBorrador, nuevoStock, motivo, observaciones, guardarBorrador]);
 
   // Cierre accesible con tecla Escape
   useEffect(() => {
+    if (!abierto) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && abierto && !guardando) {
-        onCerrar();
+      if (e.key === 'Escape' && !guardando) {
+        handleCerrarYLimpiarRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [abierto, guardando, onCerrar]);
+  }, [abierto, guardando]);
+
+  const handleDescartarBorrador = () => {
+    if (!producto) return;
+    limpiarBorrador();
+    const defaults: BorradorAjusteStock = {
+      nuevoStock: producto.stockActual.toString(),
+      motivo: 'Consumo personal',
+      observaciones: '',
+    };
+    setNuevoStock(defaults.nuevoStock);
+    setMotivo(defaults.motivo);
+    setObservaciones(defaults.observaciones);
+    setErrorValidacion(null);
+    snapshotInicialRef.current = JSON.stringify(defaults);
+    inputStockRef.current?.focus();
+  };
 
   // Cálculo numérico y diferencia visual en tiempo real
   const nuevoStockNum = useMemo(() => {
@@ -134,7 +214,8 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
         motivo,
         observaciones: observaciones.trim() || undefined,
       });
-      onCerrar();
+      limpiarBorrador();
+      onCerrarRef.current();
     } catch (err) {
       const mensaje = err instanceof Error ? err.message : 'Error al guardar el ajuste de stock.';
       setErrorValidacion(mensaje);
@@ -150,8 +231,8 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
       aria-modal="true"
       aria-labelledby="titulo-modal-ajuste-stock"
       aria-describedby="descripcion-modal-ajuste-stock"
-      onClick={() => {
-        if (!guardando) onCerrar();
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !guardando) handleCerrarYLimpiar();
       }}
     >
       <div
@@ -192,7 +273,7 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
 
           <button
             type="button"
-            onClick={onCerrar}
+            onClick={handleCerrarYLimpiar}
             disabled={guardando}
             aria-label="Cerrar modal de ajuste de stock"
             className="min-h-[40px] min-w-[40px] flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 active:bg-stone-200 active:scale-95 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:pointer-events-none"
@@ -203,6 +284,20 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
 
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4">
+          {borradorRestaurado && (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-50 border border-amber-300/80 rounded-lg text-xs text-amber-900">
+              <span className="font-medium">Borrador restaurado</span>
+              <button
+                type="button"
+                onClick={handleDescartarBorrador}
+                disabled={guardando}
+                className="px-2 py-0.5 rounded font-semibold text-marca-tomate bg-white border border-marca-tomate/30 hover:bg-red-50 active:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Descartar
+              </button>
+            </div>
+          )}
+
           {errorValidacion && (
             <div
               role="alert"
@@ -259,7 +354,7 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
                   disabled={guardando}
                   required
                   placeholder="0"
-                  className="flex-1 px-3 py-2 text-base font-bold bg-white text-stone-900 border border-stone-300 rounded-lg shadow-xs transition-colors hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed text-center"
+                  className="flex-1 px-3 py-2 text-base font-bold bg-white text-stone-900 border border-stone-300 rounded-lg shadow-sm transition-colors hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed text-center"
                 />
                 <span className="text-xs font-semibold text-stone-500 shrink-0">
                   {producto.unidadVenta}
@@ -339,7 +434,7 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
               value={motivo}
               onChange={(e) => setMotivo(e.target.value as MotivoAjusteStock)}
               disabled={guardando}
-              className="w-full px-3 py-2 text-xs bg-white text-stone-900 border border-stone-300 rounded-lg shadow-xs transition-colors hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed"
+              className="w-full px-3 py-2 text-xs bg-white text-stone-900 border border-stone-300 rounded-lg shadow-sm transition-colors hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed"
             >
               {MOTIVOS_AJUSTE.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -365,7 +460,7 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
               onChange={(e) => setObservaciones(e.target.value)}
               disabled={guardando}
               placeholder="ej. Degustación para evento, almuerzo familiar del domingo..."
-              className="w-full px-3 py-2 text-xs bg-white text-stone-900 border border-stone-300 rounded-lg shadow-xs transition-colors placeholder:text-stone-400 hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed resize-none"
+              className="w-full px-3 py-2 text-xs bg-white text-stone-900 border border-stone-300 rounded-lg shadow-sm transition-colors placeholder:text-stone-400 hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed resize-none"
             />
           </div>
 
@@ -375,7 +470,7 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
               type="button"
               variante="cancelar"
               tamano="mediano"
-              onClick={onCerrar}
+              onClick={handleCerrarYLimpiar}
               disabled={guardando}
             >
               Cancelar

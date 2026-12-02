@@ -4,6 +4,8 @@ import {
   calcularMargenGanancia,
   evaluarEstadoStock,
   clasificarMargen,
+  sonUnidadesCompatibles,
+  obtenerFactorConversion,
 } from '../../src/domain/services/calculadorCostos.ts';
 import { RecetaIngredienteItem } from '../../src/domain/models/producto.ts';
 
@@ -159,6 +161,32 @@ describe('Servicio de Dominio: Calculador de Costos y Márgenes', () => {
 
     // Con gasto fijo de $3.500: Costo 10.500 (Margen: -500 -> PERDIDA)
     expect(clasificarMargen(30, 3000, 7000, 10000, 3500)).toBe('PERDIDA');
+  });
+
+  describe('Conversión y compatibilidad de unidades', () => {
+    it('debe identificar unidades compatibles y retornar factores de conversión exactos', () => {
+      expect(sonUnidadesCompatibles('kg', 'g')).toBe(true);
+      expect(sonUnidadesCompatibles('g', 'kg')).toBe(true);
+      expect(sonUnidadesCompatibles('l', 'ml')).toBe(true);
+      expect(sonUnidadesCompatibles('ml', 'l')).toBe(true);
+      expect(sonUnidadesCompatibles('u', 'u')).toBe(true);
+
+      expect(obtenerFactorConversion('kg', 'g')).toBe(1000);
+      expect(obtenerFactorConversion('g', 'kg')).toBe(0.001);
+      expect(obtenerFactorConversion('l', 'ml')).toBe(1000);
+      expect(obtenerFactorConversion('ml', 'l')).toBe(0.001);
+      expect(obtenerFactorConversion('kg', 'kg')).toBe(1);
+    });
+
+    it('debe retornar false y null para familias de unidades incompatibles', () => {
+      expect(sonUnidadesCompatibles('g', 'ml')).toBe(false);
+      expect(sonUnidadesCompatibles('kg', 'u')).toBe(false);
+      expect(sonUnidadesCompatibles('l', 'u')).toBe(false);
+
+      expect(obtenerFactorConversion('g', 'ml')).toBeNull();
+      expect(obtenerFactorConversion('kg', 'u')).toBeNull();
+      expect(obtenerFactorConversion('u', 'ml')).toBeNull();
+    });
   });
 });
 

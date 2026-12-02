@@ -21,6 +21,7 @@ export interface Venta {
   total: number;
   estadoPago: EstadoCobranza;
   metodoPago: MetodoPago;
+  esCuentaCorriente?: boolean;
   items: VentaItem[];
   fechaCreacion?: string;
 }
@@ -39,6 +40,8 @@ export interface NuevaVentaInput {
   items: ItemVentaInput[];
 }
 
+export type EditarVentaInput = NuevaVentaInput;
+
 export interface DisponibilidadStockItem {
   productoId: string;
   nombreProducto: string;
@@ -49,6 +52,7 @@ export interface DisponibilidadStockItem {
 }
 
 export interface ResumenFinancieroVentas {
+  totalFacturado: number;
   totalCobrado: number;
   totalPendiente: number;
   totalVentas: number;

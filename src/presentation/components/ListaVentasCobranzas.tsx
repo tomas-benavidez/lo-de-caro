@@ -1,11 +1,12 @@
 import React, { useState, useMemo } from 'react';
-import { Venta, EstadoCobranza } from '../../domain/models/venta.ts';
-import { Cliente } from '../../domain/models/cliente.ts';
-import { ResumenFinancieroVentas } from '../../domain/models/venta.ts';
+import { Venta, EstadoCobranza, ResumenFinancieroVentas } from '../../domain/models/venta.ts';
+import { Cliente, PagoCliente } from '../../domain/models/cliente.ts';
+import { formatearFechaArgentina } from '../../domain/utils/fechas.ts';
 
 export interface ListaVentasCobranzasProps {
   ventas: Venta[];
   clientes: Cliente[];
+  pagosClientes?: PagoCliente[];
   resumen: ResumenFinancieroVentas;
   cargando: boolean;
   error: string | null;
@@ -14,20 +15,11 @@ export interface ListaVentasCobranzasProps {
   onCobrarDeuda: (cliente: Cliente) => void;
   onEditarCliente?: (cliente: Cliente) => void;
   onEliminarCliente?: (cliente: Cliente) => void;
+  onEditarVenta?: (venta: Venta) => void;
   onAnularVenta: (venta: Venta) => void;
+  onEditarPago?: (pago: PagoCliente) => void;
+  onEliminarPago?: (pago: PagoCliente) => void;
   onReintentar: () => void;
-}
-
-/**
- * Formatea una fecha YYYY-MM-DD a formato argentino DD/MM/YYYY.
- */
-export function formatearFecha(fechaStr: string): string {
-  if (!fechaStr) return '';
-  const partes = fechaStr.split('T')[0].split('-');
-  if (partes.length === 3) {
-    return `${partes[2]}/${partes[1]}/${partes[0]}`;
-  }
-  return fechaStr;
 }
 
 /**
@@ -52,6 +44,7 @@ export function limpiarTelefonoWhatsapp(tel: string): string {
 export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
   ventas,
   clientes,
+  pagosClientes = [],
   resumen,
   cargando,
   error,
@@ -60,7 +53,10 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
   onCobrarDeuda,
   onEditarCliente,
   onEliminarCliente,
+  onEditarVenta,
   onAnularVenta,
+  onEditarPago,
+  onEliminarPago,
   onReintentar,
 }) => {
   const [subSolapa, setSubSolapa] = useState<'ventas' | 'clientes'>('ventas');
@@ -109,7 +105,7 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
     'w-full bg-white/95 border border-stone-300 rounded-lg p-2.5 text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 ' +
     'hover:border-stone-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela ' +
     'focus-visible:border-marca-canela active:border-marca-canela disabled:bg-stone-100 disabled:cursor-not-allowed ' +
-    'shadow-2xs transition-colors';
+    'shadow-sm transition-colors';
 
   if (cargando && ventas.length === 0 && clientes.length === 0) {
     return (
@@ -157,6 +153,27 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
 
   return (
     <section className="space-y-5" aria-label="Módulo de Ventas y Cobranzas de Mostrador">
+      {error && (ventas.length > 0 || clientes.length > 0 || pagosClientes.length > 0) && (
+        <div
+          role="alert"
+          className="p-3.5 bg-red-50/95 border border-marca-tomate/35 rounded-xl text-stone-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm"
+        >
+          <div className="flex items-center gap-2 text-xs text-marca-tomate font-semibold">
+            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onReintentar}
+            disabled={cargando}
+            className="self-start sm:self-auto px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-marca-canela border border-marca-canela/40 hover:bg-marca-canela/10 active:bg-marca-canela/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
       {/* 4.a Cabecera de módulo con ícono de mostrador, subtítulo artesanal, título de alto impacto y botones de acción */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
@@ -198,7 +215,7 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
             <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
             </svg>
-            <span>+ Nuevo Cliente</span>
+            <span>Nuevo Cliente</span>
           </button>
 
           <button
@@ -210,7 +227,7 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
             <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
             </svg>
-            <span>+ Nueva Venta</span>
+            <span>Nueva Venta</span>
           </button>
         </div>
       </div>
@@ -229,7 +246,7 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
           </div>
           <div>
             <span className="font-titular text-2xl sm:text-3xl font-bold text-stone-900 block leading-tight">
-              ${resumen.totalVentas.toLocaleString('es-AR')}
+              ${resumen.totalFacturado.toLocaleString('es-AR')}
             </span>
             <span className="text-[11px] text-stone-400 mt-0.5 block">
               Operaciones registradas en mostrador
@@ -304,7 +321,7 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
             onClick={() => setSubSolapa('ventas')}
             className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all min-h-[42px] select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-1 disabled:opacity-50 cursor-pointer ${
               subSolapa === 'ventas'
-                ? 'bg-marca-tomate text-white shadow-xs'
+                ? 'bg-marca-tomate text-white shadow-sm'
                 : 'text-stone-700 hover:text-stone-900 hover:bg-white/70 active:bg-stone-300/60'
             }`}
           >
@@ -317,7 +334,7 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
             onClick={() => setSubSolapa('clientes')}
             className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all min-h-[42px] select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-1 disabled:opacity-50 cursor-pointer ${
               subSolapa === 'clientes'
-                ? 'bg-marca-tomate text-white shadow-xs'
+                ? 'bg-marca-tomate text-white shadow-sm'
                 : 'text-stone-700 hover:text-stone-900 hover:bg-white/70 active:bg-stone-300/60'
             }`}
           >
@@ -378,7 +395,7 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
                     onClick={() => setFiltroEstadoVenta(f.id)}
                     className={`px-3 py-1.5 rounded-lg font-semibold text-xs transition-all whitespace-nowrap min-h-[36px] select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 cursor-pointer ${
                       activo
-                        ? 'bg-marca-canela text-white shadow-xs'
+                        ? 'bg-marca-canela text-white shadow-sm'
                         : 'bg-white/90 text-stone-600 border border-stone-200/80 hover:border-stone-300 hover:text-stone-900 hover:bg-white active:bg-stone-100'
                     }`}
                   >
@@ -391,7 +408,7 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
 
           {/* Listado de ventas o estado vacío ilustrado */}
           {ventasFiltradas.length === 0 ? (
-            <div className="text-center py-12 px-4 bg-white/95 backdrop-blur-sm rounded-xl border border-stone-200/80 shadow-xs space-y-3">
+            <div className="text-center py-12 px-4 bg-white/95 backdrop-blur-sm rounded-xl border border-stone-200/80 shadow-sm space-y-3">
               <img
                 src={busquedaVenta || filtroEstadoVenta !== 'todas' ? '/personajes/Recurso 10.svg' : '/personajes/Recurso 11.svg'}
                 alt="Ilustración decorativa de mostrador"
@@ -446,7 +463,7 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
                           <svg className="w-3.5 h-3.5 text-stone-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                           </svg>
-                          <span>{formatearFecha(venta.fecha)}</span>
+                          <span>{formatearFechaArgentina(venta.fecha)}</span>
                         </div>
                       </div>
 
@@ -483,24 +500,43 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
                       </div>
                     </div>
 
-                    {/* Total y Botón Anular con 5 estados */}
-                    <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-stone-100">
+                    {/* Total y Botones Editar / Anular con 5 estados */}
+                    <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-stone-100">
                       <span className="font-titular text-xl sm:text-2xl font-bold text-marca-tomate leading-none">
                         ${venta.total.toLocaleString('es-AR')}
                       </span>
 
-                      <button
-                        type="button"
-                        onClick={() => onAnularVenta(venta)}
-                        title="Anular venta y restituir stock al freezer"
-                        aria-label={`Anular venta de ${venta.nombreCliente || 'Cliente Mostrador'} del ${formatearFecha(venta.fecha)}`}
-                        className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg text-stone-400 hover:text-marca-tomate hover:bg-red-50/80 active:bg-red-100 active:scale-[0.98] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                      >
-                        <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
-                        <span>Anular venta</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {onEditarVenta && (
+                          <button
+                            type="button"
+                            onClick={() => onEditarVenta(venta)}
+                            disabled={cargando}
+                            title="Editar venta"
+                            aria-label={`Editar venta de ${venta.nombreCliente || 'Cliente Mostrador'} del ${formatearFechaArgentina(venta.fecha)}`}
+                            className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 min-h-[36px] rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200 hover:text-stone-900 active:bg-stone-300 active:scale-[0.98] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                          >
+                            <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                            </svg>
+                            <span>Editar</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => onAnularVenta(venta)}
+                          disabled={cargando}
+                          title="Anular venta y restituir stock al freezer"
+                          aria-label={`Anular venta de ${venta.nombreCliente || 'Cliente Mostrador'} del ${formatearFechaArgentina(venta.fecha)}`}
+                          className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 min-h-[36px] rounded-lg text-stone-500 hover:text-marca-tomate hover:bg-red-50/80 active:bg-red-100 active:scale-[0.98] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                          </svg>
+                          <span>Anular venta</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -570,7 +606,7 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
                     onClick={() => setFiltroDeudaCliente(f.id)}
                     className={`px-3 py-1.5 rounded-lg font-semibold text-xs transition-all whitespace-nowrap min-h-[36px] select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 cursor-pointer ${
                       activo
-                        ? 'bg-marca-canela text-white shadow-xs'
+                        ? 'bg-marca-canela text-white shadow-sm'
                         : 'bg-white/90 text-stone-600 border border-stone-200/80 hover:border-stone-300 hover:text-stone-900 hover:bg-white active:bg-stone-100'
                     }`}
                   >
@@ -583,7 +619,7 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
 
           {/* Listado de clientes o estado vacío ilustrado */}
           {clientesFiltrados.length === 0 ? (
-            <div className="text-center py-12 px-4 bg-white/95 backdrop-blur-sm rounded-xl border border-stone-200/80 shadow-xs space-y-3">
+            <div className="text-center py-12 px-4 bg-white/95 backdrop-blur-sm rounded-xl border border-stone-200/80 shadow-sm space-y-3">
               <img
                 src={busquedaCliente || filtroDeudaCliente !== 'todos' ? '/personajes/Recurso 11.svg' : '/personajes/Recurso 10.svg'}
                 alt="Ilustración decorativa de clientes"
@@ -726,6 +762,90 @@ export const ListaVentasCobranzas: React.FC<ListaVentasCobranzasProps> = ({
               })}
             </div>
           )}
+
+          {/* Historial de Cobros de Cuenta Corriente */}
+          <div className="bg-white/95 backdrop-blur-sm rounded-xl p-4 sm:p-5 shadow-sm border border-stone-200/60 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-titular text-base sm:text-lg font-bold text-stone-900">
+                  Cobros de Cuenta Corriente
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Pagos registrados en la fecha real de cobro para flujo de caja
+                </p>
+              </div>
+              <span className="text-xs font-semibold text-stone-600 bg-stone-100 px-2.5 py-0.5 rounded-full">
+                {pagosClientes.length} {pagosClientes.length === 1 ? 'cobro' : 'cobros'}
+              </span>
+            </div>
+
+            {pagosClientes.length === 0 ? (
+              <p className="text-xs text-stone-500 py-2">
+                Todavía no hay cobros de cuenta corriente registrados.
+              </p>
+            ) : (
+              <div className="divide-y divide-stone-200/70">
+                {pagosClientes.map((pago) => (
+                  <div
+                    key={pago.id}
+                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-titular font-bold text-sm text-stone-900">
+                          {pago.nombreCliente || 'Cliente eliminado'}
+                        </span>
+                        <span className="text-xs text-stone-500 font-medium">
+                          {formatearFechaArgentina(pago.fecha)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 border border-stone-200/60">
+                          {pago.metodoPago === 'Transferencia' ? '📱 Transferencia' : '💵 Efectivo'}
+                        </span>
+                      </div>
+                      {pago.observaciones && (
+                        <p className="text-xs text-stone-500 italic">“{pago.observaciones}”</p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                      <span className="font-titular text-base sm:text-lg font-bold text-[#465800] mr-1">
+                        +${pago.monto.toLocaleString('es-AR')}
+                      </span>
+
+                      {onEditarPago && (
+                        <button
+                          type="button"
+                          onClick={() => onEditarPago(pago)}
+                          disabled={cargando || !pago.clienteId}
+                          title={
+                            pago.clienteId
+                              ? 'Editar cobro de cuenta corriente'
+                              : 'No se puede editar un cobro cuyo cliente fue eliminado'
+                          }
+                          aria-label={`Editar cobro de ${pago.nombreCliente || 'cliente'} del ${formatearFechaArgentina(pago.fecha)}`}
+                          className="min-h-[40px] inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 hover:border-stone-400 active:bg-stone-200 active:scale-[0.98] font-semibold text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          Editar
+                        </button>
+                      )}
+
+                      {onEliminarPago && (
+                        <button
+                          type="button"
+                          onClick={() => onEliminarPago(pago)}
+                          disabled={cargando}
+                          aria-label={`Anular cobro de ${pago.nombreCliente || 'cliente'} del ${formatearFechaArgentina(pago.fecha)}`}
+                          className="min-h-[40px] inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-stone-500 bg-stone-50 border border-stone-200 hover:text-marca-tomate hover:bg-red-50 hover:border-red-200 active:bg-red-100 active:scale-[0.98] font-semibold text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          Anular
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </section>

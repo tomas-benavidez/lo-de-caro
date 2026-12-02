@@ -4,6 +4,7 @@ import {
   obtenerMesesDisponibles,
   filtrarVentasPorPeriodo,
   filtrarGastosPorPeriodo,
+  filtrarPagosPorPeriodo,
   calcularTopProductosVendidos,
   calcularDesgloseGastos,
   calcularTicketPromedio,
@@ -11,6 +12,7 @@ import {
 } from '../../src/domain/services/finanzaServicio.ts';
 import { Venta } from '../../src/domain/models/venta.ts';
 import { Gasto } from '../../src/domain/models/gasto.ts';
+import { PagoCliente } from '../../src/domain/models/cliente.ts';
 
 describe('finanzaServicio', () => {
   describe('formatearMesLegible', () => {
@@ -319,6 +321,83 @@ describe('finanzaServicio', () => {
       expect(resumen.faltaParaMeta).toBe(350000);
       expect(resumen.ticketPromedio).toBe(0);
       expect(resumen.topProductos).toEqual([]);
+    });
+
+    it('debe computar cobranzas reales de cuenta corriente sin duplicar ventas saldadas', () => {
+      const ventas: Partial<Venta>[] = [
+        // Venta de mostrador en octubre (se cobra en el acto)
+        {
+          fecha: '2026-10-05',
+          estadoPago: 'Cobrado',
+          esCuentaCorriente: false,
+          total: 10000,
+          items: [],
+        },
+        // Venta fiada en septiembre, saldada en octubre (no debe duplicar ingresos ni volver a septiembre)
+        {
+          fecha: '2026-09-20',
+          estadoPago: 'Cobrado',
+          esCuentaCorriente: true,
+          total: 15000,
+          items: [],
+        },
+        // Venta fiada en octubre, aún pendiente
+        {
+          fecha: '2026-10-18',
+          estadoPago: 'Pendiente',
+          esCuentaCorriente: true,
+          total: 8000,
+          items: [],
+        },
+      ];
+
+      const pagos: PagoCliente[] = [
+        {
+          id: 'pago-1',
+          clienteId: 'c-1',
+          fecha: '2026-10-12',
+          monto: 15000,
+          metodoPago: 'Transferencia',
+        },
+        {
+          id: 'pago-2',
+          clienteId: 'c-2',
+          fecha: '2026-10-25',
+          monto: 3000, // Pago parcial en octubre de venta fiada en octubre
+          metodoPago: 'Efectivo',
+        },
+      ];
+
+      const resumenSep = calcularResumenFinancieroPeriodo(
+        ventas as Venta[],
+        [],
+        '2026-09',
+        300000,
+        pagos
+      );
+      expect(resumenSep.totalCobrado).toBe(0);
+
+      const resumenOct = calcularResumenFinancieroPeriodo(
+        ventas as Venta[],
+        [],
+        '2026-10',
+        300000,
+        pagos
+      );
+      // 10.000 mostrador + 15.000 cobro deuda + 3.000 pago parcial = 28.000
+      expect(resumenOct.totalCobrado).toBe(28000);
+      expect(resumenOct.totalPendiente).toBe(8000);
+
+      const meses = obtenerMesesDisponibles(
+        ventas as Venta[],
+        [],
+        '2026-10',
+        [],
+        [{ id: 'pago-nov', clienteId: 'c-1', fecha: '2026-11-02', monto: 5000, metodoPago: 'Efectivo' }]
+      );
+      expect(meses).toEqual(['2026-11', '2026-10', '2026-09']);
+      expect(filtrarPagosPorPeriodo(pagos, '2026-10')).toHaveLength(2);
+      expect(filtrarPagosPorPeriodo(pagos, '2026-09')).toHaveLength(0);
     });
   });
 });

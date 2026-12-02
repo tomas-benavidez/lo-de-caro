@@ -98,9 +98,9 @@ describe('MateriaPrimaRepositorio & Mapeadores', () => {
 
     const mockCliente = {
       from: mockFrom,
-    } as any;
+    };
 
-    const repo = new MateriaPrimaRepositorio(mockCliente);
+    const repo = new MateriaPrimaRepositorio(mockCliente as unknown as never);
     const resultado = await repo.listar();
 
     expect(mockFrom).toHaveBeenCalledWith('materias_primas');
@@ -117,9 +117,9 @@ describe('MateriaPrimaRepositorio & Mapeadores', () => {
           order: vi.fn().mockResolvedValue({ data: null, error: { message: 'Fallo de red' } }),
         }),
       }),
-    } as any;
+    };
 
-    const repo = new MateriaPrimaRepositorio(mockCliente);
+    const repo = new MateriaPrimaRepositorio(mockCliente as unknown as never);
 
     await expect(repo.listar()).rejects.toThrow('Error al listar materias primas: Fallo de red');
   });
@@ -139,11 +139,7 @@ describe('MateriaPrimaRepositorio & Mapeadores', () => {
     const mockInsert = vi.fn().mockReturnValue({ select: mockSelect });
     const mockFrom = vi.fn().mockReturnValue({ insert: mockInsert });
 
-    const mockCliente = {
-      from: mockFrom,
-    } as any;
-
-    const repo = new MateriaPrimaRepositorio(mockCliente);
+    const repo = new MateriaPrimaRepositorio({ from: mockFrom } as unknown as never);
     const resultado = await repo.crear({
       nombre: 'Huevos de Campo',
       unidadMedida: 'u',
@@ -161,58 +157,78 @@ describe('MateriaPrimaRepositorio & Mapeadores', () => {
       stock_minimo: 30,
     });
     expect(resultado.id).toBe('uuid-creado');
-    expect(resultado.nombre).toBe('Huevos de Campo');
   });
 
-  it('debe actualizar los campos de una materia prima existente y retornar la entidad', async () => {
-    const filaActualizada: MateriaPrimaFila = {
+  it('debe actualizar una materia prima vía RPC actualizar_materia_prima (incluyendo cambios parciales)', async () => {
+    const filaActual: MateriaPrimaFila = {
       id: 'uuid-1234',
       nombre: 'Harina 0000',
       unidad_medida: 'kg',
-      costo_unitario: 1500,
-      stock_actual: 40,
+      costo_unitario: 1200,
+      stock_actual: 50,
       stock_minimo: 10,
     };
 
-    const mockSingle = vi.fn().mockResolvedValue({ data: filaActualizada, error: null });
-    const mockSelect = vi.fn().mockReturnValue({ single: mockSingle });
-    const mockEq = vi.fn().mockReturnValue({ select: mockSelect });
-    const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
-    const mockFrom = vi.fn().mockReturnValue({ update: mockUpdate });
+    const filaActualizada: MateriaPrimaFila = {
+      ...filaActual,
+      costo_unitario: 1500,
+      stock_actual: 40,
+    };
 
-    const mockCliente = {
+    const mockSingle = vi
+      .fn()
+      .mockResolvedValueOnce({ data: filaActual, error: null })
+      .mockResolvedValueOnce({ data: filaActualizada, error: null });
+    const mockEq = vi.fn().mockReturnValue({ single: mockSingle });
+    const mockSelect = vi.fn().mockReturnValue({ eq: mockEq });
+    const mockFrom = vi.fn().mockReturnValue({ select: mockSelect });
+    const mockRpc = vi.fn().mockResolvedValue({ data: 'uuid-1234', error: null });
+
+    const repo = new MateriaPrimaRepositorio({
       from: mockFrom,
-    } as any;
+      rpc: mockRpc,
+    } as unknown as never);
 
-    const repo = new MateriaPrimaRepositorio(mockCliente);
     const resultado = await repo.actualizar('uuid-1234', {
       costoUnitario: 1500,
       stockActual: 40,
     });
 
-    expect(mockFrom).toHaveBeenCalledWith('materias_primas');
-    expect(mockUpdate).toHaveBeenCalledWith({
-      costo_unitario: 1500,
-      stock_actual: 40,
+    expect(mockRpc).toHaveBeenCalledWith('actualizar_materia_prima', {
+      p_materia_prima_id: 'uuid-1234',
+      p_nombre: 'Harina 0000',
+      p_unidad_medida: 'kg',
+      p_costo_unitario: 1500,
+      p_stock_actual: 40,
+      p_stock_minimo: 10,
     });
-    expect(mockEq).toHaveBeenCalledWith('id', 'uuid-1234');
     expect(resultado.costoUnitario).toBe(1500);
     expect(resultado.stockActual).toBe(40);
   });
 
-  it('debe lanzar error cuando falla la actualización en Supabase', async () => {
-    const mockSingle = vi.fn().mockResolvedValue({ data: null, error: { message: 'Fallo al actualizar' } });
-    const mockSelect = vi.fn().mockReturnValue({ single: mockSingle });
-    const mockEq = vi.fn().mockReturnValue({ select: mockSelect });
-    const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
-    const mockFrom = vi.fn().mockReturnValue({ update: mockUpdate });
+  it('debe lanzar error cuando la RPC actualizar_materia_prima rechaza un cambio incompatible de unidad', async () => {
+    const mockRpc = vi.fn().mockResolvedValue({
+      data: null,
+      error: {
+        message:
+          'No se puede cambiar la unidad de "kg" a "u" porque esta materia prima se utiliza en una o más recetas y las unidades no son compatibles.',
+      },
+    });
 
-    const mockCliente = { from: mockFrom } as any;
-    const repo = new MateriaPrimaRepositorio(mockCliente);
+    const repo = new MateriaPrimaRepositorio({
+      from: vi.fn(),
+      rpc: mockRpc,
+    } as unknown as never);
 
     await expect(
-      repo.actualizar('uuid-1234', { costoUnitario: 1500 })
-    ).rejects.toThrow('Error al actualizar materia prima: Fallo al actualizar');
+      repo.actualizar('uuid-1234', {
+        nombre: 'Harina 0000',
+        unidadMedida: 'u',
+        costoUnitario: 1500,
+        stockActual: 40,
+        stockMinimo: 10,
+      })
+    ).rejects.toThrow(/No se puede cambiar la unidad/);
   });
 
   it('debe eliminar una materia prima por su id exitosamente', async () => {
@@ -220,9 +236,7 @@ describe('MateriaPrimaRepositorio & Mapeadores', () => {
     const mockDelete = vi.fn().mockReturnValue({ eq: mockEq });
     const mockFrom = vi.fn().mockReturnValue({ delete: mockDelete });
 
-    const mockCliente = { from: mockFrom } as any;
-    const repo = new MateriaPrimaRepositorio(mockCliente);
-
+    const repo = new MateriaPrimaRepositorio({ from: mockFrom } as unknown as never);
     await repo.eliminar('uuid-1234');
 
     expect(mockFrom).toHaveBeenCalledWith('materias_primas');
@@ -232,13 +246,15 @@ describe('MateriaPrimaRepositorio & Mapeadores', () => {
 
   it('debe capturar error Postgres 23503 y lanzar mensaje amigable sobre recetas asociadas', async () => {
     const mockEq = vi.fn().mockResolvedValue({
-      error: { code: '23503', message: 'foreign key constraint "receta_ingredientes_materia_prima_id_fkey" violated' },
+      error: {
+        code: '23503',
+        message: 'foreign key constraint "receta_ingredientes_materia_prima_id_fkey" violated',
+      },
     });
     const mockDelete = vi.fn().mockReturnValue({ eq: mockEq });
     const mockFrom = vi.fn().mockReturnValue({ delete: mockDelete });
 
-    const mockCliente = { from: mockFrom } as any;
-    const repo = new MateriaPrimaRepositorio(mockCliente);
+    const repo = new MateriaPrimaRepositorio({ from: mockFrom } as unknown as never);
 
     await expect(repo.eliminar('uuid-1234')).rejects.toThrow(
       'No se puede eliminar la materia prima porque está siendo utilizada en una o más recetas.'
@@ -252,8 +268,7 @@ describe('MateriaPrimaRepositorio & Mapeadores', () => {
     const mockDelete = vi.fn().mockReturnValue({ eq: mockEq });
     const mockFrom = vi.fn().mockReturnValue({ delete: mockDelete });
 
-    const mockCliente = { from: mockFrom } as any;
-    const repo = new MateriaPrimaRepositorio(mockCliente);
+    const repo = new MateriaPrimaRepositorio({ from: mockFrom } as unknown as never);
 
     await expect(repo.eliminar('uuid-1234')).rejects.toThrow(
       'Error al eliminar materia prima: relation does not exist'

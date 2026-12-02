@@ -57,6 +57,8 @@ export interface NuevoGastoInput {
   };
 }
 
+export type EditarGastoInput = NuevoGastoInput;
+
 export interface ResumenGastos {
   totalGastos: number;
   totalMateriaPrima: number;

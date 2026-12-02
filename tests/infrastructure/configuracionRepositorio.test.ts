@@ -2,18 +2,20 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   ConfiguracionRepositorio,
   CLAVE_STORAGE_GASTO_FIJO,
+  CLAVE_STORAGE_META_MENSUAL,
+  CLAVE_STORAGE_METAS_POR_MES,
+  META_MENSUAL_DEFAULT,
+  obtenerMetaParaPeriodo,
 } from '../../src/infrastructure/repositories/configuracionRepositorio.ts';
 
-describe('ConfiguracionRepositorio', () => {
-  let repo: ConfiguracionRepositorio;
+describe('ConfiguracionRepositorio (Supabase + Migración Silenciosa)', () => {
   let almacenamiento: Record<string, string>;
+  let mockSupabase: { from: ReturnType<typeof vi.fn> };
+  let repo: ConfiguracionRepositorio;
 
   beforeEach(() => {
     almacenamiento = {};
-    repo = new ConfiguracionRepositorio();
-
-    // Mock seguro de localStorage en entorno de pruebas
-    const mockLocalStorage = {
+    vi.stubGlobal('localStorage', {
       getItem: vi.fn((clave: string) => almacenamiento[clave] ?? null),
       setItem: vi.fn((clave: string, valor: string) => {
         almacenamiento[clave] = valor;
@@ -21,112 +23,139 @@ describe('ConfiguracionRepositorio', () => {
       removeItem: vi.fn((clave: string) => {
         delete almacenamiento[clave];
       }),
-      clear: vi.fn(() => {
-        almacenamiento = {};
-      }),
+    });
+
+    mockSupabase = {
+      from: vi.fn(),
     };
-
-    vi.stubGlobal('localStorage', mockLocalStorage);
+    repo = new ConfiguracionRepositorio(mockSupabase as unknown as never);
   });
 
-  it('debe retornar 0 por defecto si no hay valor guardado en storage', () => {
-    expect(repo.obtenerGastoFijoPorcion()).toBe(0);
-  });
-
-  it('debe guardar y recuperar correctamente el gasto fijo por porción', () => {
-    const guardado = repo.guardarGastoFijoPorcion(500);
-    expect(guardado).toBe(500);
-    expect(localStorage.setItem).toHaveBeenCalledWith(CLAVE_STORAGE_GASTO_FIJO, '500');
-
-    const recuperado = repo.obtenerGastoFijoPorcion();
-    expect(recuperado).toBe(500);
-  });
-
-  it('debe redondear el monto a 2 decimales y no permitir valores negativos', () => {
-    const guardadoDecimal = repo.guardarGastoFijoPorcion(350.556);
-    expect(guardadoDecimal).toBe(350.56);
-    expect(repo.obtenerGastoFijoPorcion()).toBe(350.56);
-
-    const guardadoNegativo = repo.guardarGastoFijoPorcion(-100);
-    expect(guardadoNegativo).toBe(0);
-    expect(repo.obtenerGastoFijoPorcion()).toBe(0);
-  });
-
-  it('debe retornar 0 si el valor en storage no es un número válido', () => {
-    almacenamiento[CLAVE_STORAGE_GASTO_FIJO] = 'invalido';
-    expect(repo.obtenerGastoFijoPorcion()).toBe(0);
-  });
-
-  it('debe responder con 0 y no arrojar error si localStorage lanza una excepción', () => {
-    vi.stubGlobal('localStorage', {
-      getItem: vi.fn(() => {
-        throw new Error('Storage bloqueado');
-      }),
-      setItem: vi.fn(() => {
-        throw new Error('Storage bloqueado');
+  it('debe leer configuración desde Supabase y aplicar defaults ante valores faltantes o inválidos', async () => {
+    mockSupabase.from.mockReturnValue({
+      select: vi.fn().mockResolvedValue({
+        data: [
+          { clave: 'gasto_fijo_porcion', valor: 250.5 },
+          { clave: 'meta_mensual_default', valor: 'invalido' },
+          { clave: 'metas_mensuales', valor: { '2026-10': 450000, '2026-11': 'malo' } },
+        ],
+        error: null,
       }),
     });
 
-    expect(repo.obtenerGastoFijoPorcion()).toBe(0);
-    expect(() => repo.guardarGastoFijoPorcion(200)).not.toThrow();
+    const config = await repo.obtenerConfiguracion();
+
+    expect(config).toEqual({
+      gastoFijoPorcion: 250.5,
+      metaMensualDefault: META_MENSUAL_DEFAULT,
+      metasMensuales: { '2026-10': 450000 },
+    });
+    expect(obtenerMetaParaPeriodo(config, '2026-10')).toBe(450000);
+    expect(obtenerMetaParaPeriodo(config, '2026-12')).toBe(META_MENSUAL_DEFAULT);
+    expect(obtenerMetaParaPeriodo(config, 'TODOS')).toBe(META_MENSUAL_DEFAULT);
   });
 
-  describe('Meta Mensual', () => {
-    it('debe retornar 300000 por defecto si no hay meta configurada', () => {
-      expect(repo.obtenerMetaMensual()).toBe(300000);
-      expect(repo.obtenerMetaMensual('2026-10')).toBe(300000);
+  it('debe migrar silenciosamente valores personalizados de localStorage cuando DB tiene defaults y limpiar claves', async () => {
+    almacenamiento[CLAVE_STORAGE_GASTO_FIJO] = '180.75';
+    almacenamiento[CLAVE_STORAGE_META_MENSUAL] = '420000';
+    almacenamiento[CLAVE_STORAGE_METAS_POR_MES] = JSON.stringify({ '2026-10': 500000 });
+
+    const mockUpsert = vi.fn().mockResolvedValue({ error: null });
+    mockSupabase.from.mockReturnValue({
+      select: vi.fn().mockResolvedValue({
+        data: [
+          { clave: 'gasto_fijo_porcion', valor: 0 },
+          { clave: 'meta_mensual_default', valor: 300000 },
+          { clave: 'metas_mensuales', valor: {} },
+        ],
+        error: null,
+      }),
+      upsert: mockUpsert,
     });
 
-    it('debe guardar y recuperar la meta general por defecto', () => {
-      const guardado = repo.guardarMetaMensual(450000);
-      expect(guardado).toBe(450000);
-      expect(repo.obtenerMetaMensual()).toBe(450000);
-      // Para un mes sin meta específica, hereda la meta general
-      expect(repo.obtenerMetaMensual('2026-11')).toBe(450000);
+    const config = await repo.obtenerConfiguracion();
+
+    expect(config).toEqual({
+      gastoFijoPorcion: 180.75,
+      metaMensualDefault: 420000,
+      metasMensuales: { '2026-10': 500000 },
+    });
+    expect(mockUpsert).toHaveBeenCalledTimes(3);
+    expect(almacenamiento[CLAVE_STORAGE_GASTO_FIJO]).toBeUndefined();
+    expect(almacenamiento[CLAVE_STORAGE_META_MENSUAL]).toBeUndefined();
+    expect(almacenamiento[CLAVE_STORAGE_METAS_POR_MES]).toBeUndefined();
+  });
+
+  it('no debe sobrescribir configuración personalizada ya existente en DB durante la migración', async () => {
+    almacenamiento[CLAVE_STORAGE_GASTO_FIJO] = '999';
+    const mockUpsert = vi.fn().mockResolvedValue({ error: null });
+
+    mockSupabase.from.mockReturnValue({
+      select: vi.fn().mockResolvedValue({
+        data: [
+          { clave: 'gasto_fijo_porcion', valor: 350 },
+          { clave: 'meta_mensual_default', valor: 300000 },
+          { clave: 'metas_mensuales', valor: {} },
+        ],
+        error: null,
+      }),
+      upsert: mockUpsert,
     });
 
-    it('debe guardar y recuperar meta específica para un mes determinado', () => {
-      repo.guardarMetaMensual(350000, '2026-10');
-      repo.guardarMetaMensual(500000, '2026-11');
+    const config = await repo.obtenerConfiguracion();
 
-      expect(repo.obtenerMetaMensual('2026-10')).toBe(350000);
-      expect(repo.obtenerMetaMensual('2026-11')).toBe(500000);
-      // Otro mes no configurado debe retornar la meta general
-      expect(repo.obtenerMetaMensual('2026-12')).toBe(300000);
+    expect(config.gastoFijoPorcion).toBe(350);
+    expect(mockUpsert).not.toHaveBeenCalled();
+    expect(almacenamiento[CLAVE_STORAGE_GASTO_FIJO]).toBeUndefined();
+  });
+
+  it('debe guardar gasto fijo por porción sanitizado a 2 decimales y >= 0', async () => {
+    const mockUpsert = vi.fn().mockResolvedValue({ error: null });
+    mockSupabase.from.mockReturnValue({ upsert: mockUpsert });
+
+    await repo.guardarGastoFijoPorcion(350.556);
+    expect(mockUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({ clave: 'gasto_fijo_porcion', valor: 350.56 }),
+      { onConflict: 'clave' }
+    );
+
+    await repo.guardarGastoFijoPorcion(-100);
+    expect(mockUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({ clave: 'gasto_fijo_porcion', valor: 0 }),
+      { onConflict: 'clave' }
+    );
+  });
+
+  it('debe guardar meta mensual específica en metas_mensuales y meta general en meta_mensual_default', async () => {
+    const mockUpsert = vi.fn().mockResolvedValue({ error: null });
+    const mockMaybeSingle = vi.fn().mockResolvedValue({
+      data: { valor: { '2026-09': 280000 } },
+      error: null,
+    });
+    const mockEq = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+    const mockSelect = vi.fn().mockReturnValue({ eq: mockEq });
+
+    mockSupabase.from.mockReturnValue({
+      select: mockSelect,
+      upsert: mockUpsert,
     });
 
-    it('debe sanitizar montos negativos o inválidos a 0', () => {
-      repo.guardarMetaMensual(-5000, '2026-10');
-      expect(repo.obtenerMetaMensual('2026-10')).toBe(0);
-    });
+    await repo.guardarMetaMensual('2026-10', 480000);
+    expect(mockUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clave: 'metas_mensuales',
+        valor: { '2026-09': 280000, '2026-10': 480000 },
+      }),
+      { onConflict: 'clave' }
+    );
 
-    it('debe tolerar fallos en localStorage sin arrojar excepciones', () => {
-      vi.stubGlobal('localStorage', {
-        getItem: vi.fn(() => {
-          throw new Error('Storage bloqueado');
-        }),
-        setItem: vi.fn(() => {
-          throw new Error('Storage bloqueado');
-        }),
-      });
-
-      expect(repo.obtenerMetaMensual('2026-10')).toBe(300000);
-      expect(() => repo.guardarMetaMensual(400000, '2026-10')).not.toThrow();
-    });
-
-    it('debe protegerse contra valores corruptos, arrays o NaN en storage', () => {
-      // Si el storage tiene un array en lugar de un objeto
-      almacenamiento['lo_de_caro_metas_por_mes'] = JSON.stringify(['invalido']);
-      expect(repo.obtenerMetasPorMes()).toEqual({});
-
-      // Si el storage tiene NaN o no numéricos para un mes
-      almacenamiento['lo_de_caro_metas_por_mes'] = JSON.stringify({
-        '2026-10': null,
-        '2026-11': 'no-numero',
-      });
-      expect(repo.obtenerMetaMensual('2026-10')).toBe(300000);
-      expect(repo.obtenerMetaMensual('2026-11')).toBe(300000);
-    });
+    await repo.guardarMetaMensual('TODOS', 350000);
+    expect(mockUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clave: 'meta_mensual_default',
+        valor: 350000,
+      }),
+      { onConflict: 'clave' }
+    );
   });
 });
-
