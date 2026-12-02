@@ -40,15 +40,17 @@ Este documento establece la arquitectura técnica, el stack tecnológico, el mod
 
 ## 3. Modelo de Base de Datos (Esquema SQL de Postgres)
 
+> **Convenciones generales:** Todos los defaults de `fecha` utilizan fecha local de Argentina `(NOW() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date`. Las cantidades físicas y stocks utilizan `NUMERIC(12, 4)` para soportar con exactitud `kg`/`l` y fracciones pequeñas; los importes monetarios y saldos utilizan `NUMERIC(12, 2)`.
+
 ### A. Tabla `materias_primas`
 ```sql
 CREATE TABLE materias_primas (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     nombre VARCHAR(100) NOT NULL,
-    unidad_medida VARCHAR(10) NOT NULL CHECK (unidad_medida IN ('g', 'ml', 'u')),
-    costo_unitario NUMERIC(12, 4) NOT NULL DEFAULT 0, -- Costo por g, ml o unidad
-    stock_actual NUMERIC(12, 2) NOT NULL DEFAULT 0,
-    stock_minimo NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    unidad_medida VARCHAR(10) NOT NULL CHECK (unidad_medida IN ('g', 'ml', 'u', 'kg', 'l')),
+    costo_unitario NUMERIC(12, 4) NOT NULL DEFAULT 0, -- Costo por g, ml, u, kg o l
+    stock_actual NUMERIC(12, 4) NOT NULL DEFAULT 0,
+    stock_minimo NUMERIC(12, 4) NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -59,11 +61,11 @@ CREATE TABLE materias_primas (
 CREATE TABLE productos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     nombre VARCHAR(100) NOT NULL,
-    categoria VARCHAR(50) NOT NULL, -- Pastas Rellenas, Lisas, Empanadas, Tartas, Salsas
-    unidad_venta VARCHAR(20) NOT NULL, -- Porcion, Docena, Kilo, Unidad
+    categoria VARCHAR(50) NOT NULL CHECK (categoria IN ('Pastas Rellenas', 'Pastas Lisas', 'Empanadas', 'Tartas', 'Salsas')),
+    unidad_venta VARCHAR(20) NOT NULL CHECK (unidad_venta IN ('Porcion', 'Docena', 'Kilo', 'Unidad')),
     precio_lista NUMERIC(12, 2) NOT NULL DEFAULT 0,
-    stock_actual NUMERIC(12, 2) NOT NULL DEFAULT 0, -- Unidades terminadas en freezer
-    stock_minimo NUMERIC(12, 2) NOT NULL DEFAULT 5,
+    stock_actual NUMERIC(12, 4) NOT NULL DEFAULT 0, -- Unidades terminadas en freezer
+    stock_minimo NUMERIC(12, 4) NOT NULL DEFAULT 5,
     activo BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -76,7 +78,7 @@ CREATE TABLE receta_ingredientes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     producto_id UUID NOT NULL REFERENCES productos(id) ON DELETE CASCADE,
     materia_prima_id UUID NOT NULL REFERENCES materias_primas(id) ON DELETE RESTRICT,
-    cantidad NUMERIC(12, 2) NOT NULL, -- Cantidad requerida para 1 unidad de venta
+    cantidad NUMERIC(12, 4) NOT NULL, -- Cantidad requerida para 1 unidad de venta
     created_at TIMESTAMPTZ DEFAULT NOW(),
     UNIQUE (producto_id, materia_prima_id)
 );
@@ -86,10 +88,11 @@ CREATE TABLE receta_ingredientes (
 ```sql
 CREATE TABLE lotes_produccion (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    fecha DATE NOT NULL DEFAULT CURRENT_DATE,
+    fecha DATE NOT NULL DEFAULT (NOW() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date,
     producto_id UUID NOT NULL REFERENCES productos(id) ON DELETE RESTRICT,
-    cantidad_elaborada NUMERIC(12, 2) NOT NULL,
+    cantidad_elaborada NUMERIC(12, 4) NOT NULL,
     observaciones TEXT,
+    consumos_snapshot JSONB, -- [{"materia_prima_id":"uuid","cantidad_por_unidad":0.25,"cantidad_total":2.5}]
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 ```
@@ -105,14 +108,16 @@ CREATE TABLE clientes (
 );
 ```
 
-### F. Tablas `ventas` y `venta_items`
+### F. Tablas `ventas`, `venta_items` y `pagos_clientes`
 ```sql
 CREATE TABLE ventas (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    fecha DATE NOT NULL DEFAULT CURRENT_DATE,
+    fecha DATE NOT NULL DEFAULT (NOW() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date,
     cliente_id UUID REFERENCES clientes(id) ON DELETE SET NULL,
     total NUMERIC(12, 2) NOT NULL DEFAULT 0,
     estado_pago VARCHAR(20) NOT NULL CHECK (estado_pago IN ('Pagado', 'Pendiente', 'Regalo')),
+    metodo_pago VARCHAR(20) NOT NULL DEFAULT 'Efectivo' CHECK (metodo_pago IN ('Efectivo', 'Transferencia')),
+    es_cuenta_corriente BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -120,9 +125,19 @@ CREATE TABLE venta_items (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     venta_id UUID NOT NULL REFERENCES ventas(id) ON DELETE CASCADE,
     producto_id UUID NOT NULL REFERENCES productos(id) ON DELETE RESTRICT,
-    cantidad NUMERIC(12, 2) NOT NULL,
+    cantidad NUMERIC(12, 4) NOT NULL,
     precio_unitario NUMERIC(12, 2) NOT NULL,
     subtotal NUMERIC(12, 2) NOT NULL
+);
+
+CREATE TABLE pagos_clientes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    cliente_id UUID REFERENCES clientes(id) ON DELETE SET NULL,
+    fecha DATE NOT NULL DEFAULT (NOW() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date,
+    monto NUMERIC(12, 2) NOT NULL CHECK (monto > 0),
+    metodo_pago VARCHAR(20) NOT NULL DEFAULT 'Efectivo' CHECK (metodo_pago IN ('Efectivo', 'Transferencia')),
+    observaciones TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 ```
 
@@ -130,30 +145,59 @@ CREATE TABLE venta_items (
 ```sql
 CREATE TABLE gastos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    fecha DATE NOT NULL DEFAULT CURRENT_DATE,
+    fecha DATE NOT NULL DEFAULT (NOW() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date,
     concepto VARCHAR(200) NOT NULL,
     categoria VARCHAR(50) NOT NULL CHECK (categoria IN ('Materia Prima', 'Packaging', 'Servicios', 'Equipamiento', 'Otros')),
     monto NUMERIC(12, 2) NOT NULL,
+    metodo_pago VARCHAR(20) NOT NULL DEFAULT 'Efectivo' CHECK (metodo_pago IN ('Efectivo', 'Transferencia')),
+    materia_prima_id UUID REFERENCES materias_primas(id) ON DELETE SET NULL,
+    cantidad_comprada NUMERIC(12, 4) CHECK (cantidad_comprada IS NULL OR cantidad_comprada > 0),
+    actualizar_costo_unitario BOOLEAN NOT NULL DEFAULT FALSE,
+    costo_unitario_previo NUMERIC(12, 4),
+    costo_unitario_nuevo NUMERIC(12, 4),
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 ```
 
+### H. Tabla `configuracion`
+```sql
+CREATE TABLE configuracion (
+    clave TEXT PRIMARY KEY,
+    valor JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Claves iniciales: 'gasto_fijo_porcion' (0), 'meta_mensual_default' (300000), 'metas_mensuales' ({})
+```
+
+### I. Índices Secundarios
+Se mantienen 12 índices sobre claves foráneas y columnas `fecha` para consultas de tablero, cobranzas e inventario:
+- `ventas(fecha DESC)`, `ventas(cliente_id)`, `ventas(estado_pago)`
+- `venta_items(venta_id)`, `venta_items(producto_id)`
+- `lotes_produccion(fecha DESC)`, `lotes_produccion(producto_id)`
+- `gastos(fecha DESC)`, `gastos(materia_prima_id)`
+- `pagos_clientes(cliente_id)`, `pagos_clientes(fecha DESC)`
+- `receta_ingredientes(materia_prima_id)`
+
 ---
 
-## 4. Transaccionalidad Crítica (Funciones PostgreSQL)
+## 4. Transaccionalidad Crítica (Funciones PostgreSQL / RPC)
 
-Para evitar inconsistencias de inventario, el registro de producción y ventas se ejecuta mediante transacciones atómicas de base de datos (`Postgres Functions / RPC`):
+Para eliminar condiciones de carrera y rollbacks manuales en el cliente, todas las operaciones multi-tabla se ejecutan en PostgreSQL mediante 14 funciones atómicas (`LANGUAGE plpgsql SECURITY INVOKER SET search_path = public`), con verificación explícita de sesión (`auth.uid() IS NOT NULL`), bloqueo determinístico `ORDER BY id FOR UPDATE` y permisos `GRANT EXECUTE ... TO authenticated` (revocados para `PUBLIC` y `anon`):
 
-1. **`registrar_produccion(p_producto_id, p_cantidad, p_observaciones)`**:
-   * Descuenta stock de cada ingrediente en `materias_primas`: `stock_actual - (cantidad * receta_ingredientes.cantidad)`.
-   * Incrementa stock en `productos`: `stock_actual + p_cantidad`.
-   * Inserta registro en `lotes_produccion`.
-   * Si cualquier ingrediente genera stock negativo no permitido o falla, se revierte todo (`ROLLBACK`).
-
-2. **`registrar_venta(p_cliente_id, p_items, p_estado_pago)`**:
-   * Descuenta stock de cada producto en `productos`: `stock_actual - item.cantidad`.
-   * Inserta registro en `ventas` y `venta_items`.
-   * Si `estado_pago == 'Pendiente'`, actualiza `clientes.saldo_pendiente += total`.
+1. **`registrar_venta(p_fecha, p_cliente_id, p_estado_pago, p_metodo_pago, p_items) -> UUID`**: Inserta `ventas` + `venta_items`, descuenta `productos.stock_actual` agrupado por producto e incrementa `clientes.saldo_pendiente` si `estado_pago = 'Pendiente'`.
+2. **`anular_venta(p_venta_id) -> VOID`**: Restituye `productos.stock_actual`, revierte `clientes.saldo_pendiente` si estaba `Pendiente` y elimina la venta (bloqueando anulación directa si ya fue saldada desde Cuenta Corriente).
+3. **`editar_venta(p_venta_id, p_fecha, p_cliente_id, p_estado_pago, p_metodo_pago, p_items) -> UUID`**: Aplica delta neto de stock por producto, reconcilia `saldo_pendiente` entre las 9 transiciones de estado y cambios de cliente, y reemplaza `venta_items`.
+4. **`cobrar_deuda_cliente(p_cliente_id, p_monto, p_metodo_pago, p_fecha, p_observaciones) -> JSONB`**: Registra el abono en `pagos_clientes` en su fecha real, descuenta `clientes.saldo_pendiente` y liquida ventas pendientes en orden FIFO estricto.
+5. **`editar_pago_cliente(p_pago_id, p_fecha, p_monto, p_metodo_pago, p_observaciones) -> JSONB`**: Ajusta el pago y reconcilia `saldo_pendiente` y estados de ventas de cuenta corriente (FIFO si sube el pago, LIFO inverso si baja).
+6. **`eliminar_pago_cliente(p_pago_id) -> JSONB`**: Restaura el saldo adeudado del cliente, reabre ventas cubiertas en orden LIFO inverso si corresponde y elimina el pago.
+7. **`registrar_produccion(p_producto_id, p_cantidad, p_fecha, p_observaciones) -> UUID`**: Descuenta materias primas según `receta_ingredientes`, guarda `consumos_snapshot` JSONB en `lotes_produccion` e incrementa `productos.stock_actual`.
+8. **`eliminar_lote(p_lote_id) -> VOID`**: Valida que `productos.stock_actual >= cantidad_elaborada`, restituye materias primas desde `consumos_snapshot` (con fallback a `receta_ingredientes` para lotes históricos), descuenta freezer y elimina el lote.
+9. **`editar_lote(p_lote_id, p_producto_id, p_cantidad, p_fecha, p_observaciones) -> UUID`**: Soporta ajuste de cantidad (preservando `cantidad_por_unidad` del snapshot) y cambio de producto con deltas netos atómicos de materias primas y freezer.
+10. **`guardar_receta(p_producto_id, p_nombre, p_categoria, p_unidad_venta, p_precio_lista, p_stock_minimo, p_stock_actual, p_activo, p_ingredientes) -> UUID`**: Crea o actualiza `productos` y reemplaza `receta_ingredientes` consolidando duplicados; cuando `p_stock_actual IS NULL` en edición, deja intacto el stock del freezer.
+11. **`registrar_gasto(p_fecha, p_concepto, p_categoria, p_monto, p_metodo_pago, p_materia_prima_id, p_cantidad_comprada, p_actualizar_costo) -> UUID`**: Inserta el gasto estructurado y, si vincula materia prima, suma stock y actualiza costo unitario guardando `costo_unitario_previo` y `costo_unitario_nuevo`.
+12. **`eliminar_gasto(p_gasto_id) -> VOID`**: Si el gasto estaba vinculado a materia prima, descuenta la cantidad comprada y revierte `costo_unitario` solo si el costo actual coincide con `costo_unitario_nuevo`.
+13. **`editar_gasto(p_gasto_id, p_fecha, p_concepto, p_categoria, p_monto, p_metodo_pago, p_materia_prima_id, p_cantidad_comprada, p_actualizar_costo) -> UUID`**: Resuelve atómicamente las 4 transiciones de vinculación con materia prima (sin vínculo ↔ vinculado, misma MP con delta neto, o cambio de MP A a MP B).
+14. **`actualizar_materia_prima(p_materia_prima_id, p_nombre, p_unidad_medida, p_costo_unitario, p_stock_actual, p_stock_minimo) -> UUID`**: Actualiza la materia prima y, ante cambios de unidad compatibles (`kg <-> g`, `l <-> ml`), escala atómicamente `receta_ingredientes.cantidad`; bloquea cambios incompatibles cuando el insumo está en recetas.
 
 ---
 
@@ -237,4 +281,10 @@ Para proteger las fórmulas de costeo, márgenes y balance comercial privado:
   - Si no hay sesión válida, se renderiza exclusivamente `PantallaLogin`.
   - El componente `PanelPrincipal` (y por ende los hooks `useMateriasPrimas`, `useProductosRecetas`, `useProduccion`, `useVentasCobranzas`, `useGastos`) **no se monta en el árbol de componentes**, imposibilitando cualquier fuga de datos por inspección de red previa a la autenticación.
 - **Cierre de Sesión:** Botón accesible en la cabecera superior que revoca la sesión activa (`signOut()`) y retorna inmediatamente al login.
+
+### 8.2 Endurecimiento de Row Level Security (RLS) y Permisos en PostgreSQL
+- **Cero acceso anónimo (`anon`):** Todas las tablas (`materias_primas`, `productos`, `receta_ingredientes`, `lotes_produccion`, `clientes`, `ventas`, `venta_items`, `gastos`, `configuracion`, `pagos_clientes`) tienen RLS habilitado, permisos `REVOKE ALL ... FROM PUBLIC, anon` y eliminadas las políticas permisivas `Permitir todo en <tabla>`.
+- **Políticas estrictas para `authenticated`:** Cada tabla define la política `acceso_autenticado_<tabla>` (`FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL)`) junto con `GRANT SELECT, INSERT, UPDATE, DELETE ... TO authenticated`.
+- **RPCs con `SECURITY INVOKER`:** Las 14 funciones atómicas verifican `auth.uid() IS NOT NULL`, respetan las políticas RLS del usuario autenticado y solo conceden `EXECUTE` al rol `authenticated`.
+
 
