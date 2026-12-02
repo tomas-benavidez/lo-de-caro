@@ -3,7 +3,15 @@ import { AuthRepositorio } from '../../src/infrastructure/repositories/authRepos
 import { SupabaseClient } from '@supabase/supabase-js';
 
 describe('AuthRepositorio (Infraestructura)', () => {
-  let mockSupabase: any;
+  let mockSupabase: {
+    auth: {
+      signInWithPassword: ReturnType<typeof vi.fn>;
+      signOut: ReturnType<typeof vi.fn>;
+      getSession: ReturnType<typeof vi.fn>;
+      getUser: ReturnType<typeof vi.fn>;
+      onAuthStateChange: ReturnType<typeof vi.fn>;
+    };
+  };
   let authRepositorio: AuthRepositorio;
 
   beforeEach(() => {
@@ -12,6 +20,7 @@ describe('AuthRepositorio (Infraestructura)', () => {
         signInWithPassword: vi.fn(),
         signOut: vi.fn(),
         getSession: vi.fn(),
+        getUser: vi.fn(),
         onAuthStateChange: vi.fn(),
       },
     };
@@ -91,7 +100,7 @@ describe('AuthRepositorio (Infraestructura)', () => {
   });
 
   describe('obtenerSesion', () => {
-    it('retorna el usuario cuando existe una sesión activa', async () => {
+    it('retorna el usuario verificado cuando getSession y getUser son válidos', async () => {
       mockSupabase.auth.getSession.mockResolvedValueOnce({
         data: {
           session: {
@@ -100,16 +109,21 @@ describe('AuthRepositorio (Infraestructura)', () => {
         },
         error: null,
       });
+      mockSupabase.auth.getUser.mockResolvedValueOnce({
+        data: { user: { id: 'usr-999', email: 'caro@lodecaro.com' } },
+        error: null,
+      });
 
       const usuario = await authRepositorio.obtenerSesion();
 
+      expect(mockSupabase.auth.getUser).toHaveBeenCalled();
       expect(usuario).toEqual({
         id: 'usr-999',
         email: 'caro@lodecaro.com',
       });
     });
 
-    it('retorna null cuando no hay sesión activa', async () => {
+    it('retorna null sin llamar getUser cuando no hay sesión activa', async () => {
       mockSupabase.auth.getSession.mockResolvedValueOnce({
         data: { session: null },
         error: null,
@@ -118,6 +132,48 @@ describe('AuthRepositorio (Infraestructura)', () => {
       const usuario = await authRepositorio.obtenerSesion();
 
       expect(usuario).toBeNull();
+      expect(mockSupabase.auth.getUser).not.toHaveBeenCalled();
+    });
+
+    it('cierra sesión y retorna null ante rechazo explícito de auth (401/403/JWT inválido)', async () => {
+      mockSupabase.auth.getSession.mockResolvedValueOnce({
+        data: {
+          session: {
+            user: { id: 'usr-999', email: 'caro@lodecaro.com' },
+          },
+        },
+        error: null,
+      });
+      mockSupabase.auth.getUser.mockResolvedValueOnce({
+        data: { user: null },
+        error: { status: 401, message: 'Invalid JWT' },
+      });
+      mockSupabase.auth.signOut.mockResolvedValueOnce({ error: null });
+
+      const usuario = await authRepositorio.obtenerSesion();
+
+      expect(mockSupabase.auth.signOut).toHaveBeenCalled();
+      expect(usuario).toBeNull();
+    });
+
+    it('preserva session.user ante error transitorio de red (offline móvil)', async () => {
+      mockSupabase.auth.getSession.mockResolvedValueOnce({
+        data: {
+          session: {
+            user: { id: 'usr-offline', email: 'caro@lodecaro.com' },
+          },
+        },
+        error: null,
+      });
+      mockSupabase.auth.getUser.mockRejectedValueOnce(new Error('Failed to fetch'));
+
+      const usuario = await authRepositorio.obtenerSesion();
+
+      expect(mockSupabase.auth.signOut).not.toHaveBeenCalled();
+      expect(usuario).toEqual({
+        id: 'usr-offline',
+        email: 'caro@lodecaro.com',
+      });
     });
 
     it('retorna null si getSession falla', async () => {
@@ -152,21 +208,22 @@ describe('AuthRepositorio (Infraestructura)', () => {
     });
 
     it('notifica al callback con el usuario cuando la sesión cambia', () => {
-      let listenerInterno: any = null;
-      mockSupabase.auth.onAuthStateChange.mockImplementationOnce((cb: any) => {
-        listenerInterno = cb;
-        return {
-          data: {
-            subscription: { unsubscribe: vi.fn() },
-          },
-        };
-      });
+      let listenerInterno: ((event: string, session: { user: { id: string; email: string | null } } | null) => void) | null = null;
+      mockSupabase.auth.onAuthStateChange.mockImplementationOnce(
+        (cb: (event: string, session: { user: { id: string; email: string | null } } | null) => void) => {
+          listenerInterno = cb;
+          return {
+            data: {
+              subscription: { unsubscribe: vi.fn() },
+            },
+          };
+        }
+      );
 
       const callback = vi.fn();
       authRepositorio.alCambiarEstadoAuth(callback);
 
-      // Simular evento SIGNED_IN
-      listenerInterno('SIGNED_IN', {
+      listenerInterno!('SIGNED_IN', {
         user: { id: 'usr-1', email: 'test@lodecaro.com' },
       });
       expect(callback).toHaveBeenCalledWith({
@@ -174,26 +231,27 @@ describe('AuthRepositorio (Infraestructura)', () => {
         email: 'test@lodecaro.com',
       });
 
-      // Simular evento SIGNED_OUT
-      listenerInterno('SIGNED_OUT', null);
+      listenerInterno!('SIGNED_OUT', null);
       expect(callback).toHaveBeenCalledWith(null);
     });
 
     it('asigna string vacío si el usuario de la sesión no tiene email en onAuthStateChange', () => {
-      let listenerInterno: any = null;
-      mockSupabase.auth.onAuthStateChange.mockImplementationOnce((cb: any) => {
-        listenerInterno = cb;
-        return {
-          data: {
-            subscription: { unsubscribe: vi.fn() },
-          },
-        };
-      });
+      let listenerInterno: ((event: string, session: { user: { id: string; email: string | null } } | null) => void) | null = null;
+      mockSupabase.auth.onAuthStateChange.mockImplementationOnce(
+        (cb: (event: string, session: { user: { id: string; email: string | null } } | null) => void) => {
+          listenerInterno = cb;
+          return {
+            data: {
+              subscription: { unsubscribe: vi.fn() },
+            },
+          };
+        }
+      );
 
       const callback = vi.fn();
       authRepositorio.alCambiarEstadoAuth(callback);
 
-      listenerInterno('USER_UPDATED', {
+      listenerInterno!('USER_UPDATED', {
         user: { id: 'usr-sin-email', email: null },
       });
       expect(callback).toHaveBeenCalledWith({

@@ -1,4 +1,13 @@
 /**
+ * Detalle inmutable del consumo unitario y total de una materia prima en un lote elaborado.
+ */
+export interface ConsumoSnapshotItem {
+  materiaPrimaId: string;
+  cantidadPorUnidad: number;
+  cantidadTotal: number;
+}
+
+/**
  * Entidad del dominio que representa un lote elaborado de producción gastronómica.
  */
 export interface LoteProduccion {
@@ -10,7 +19,18 @@ export interface LoteProduccion {
   unidadVenta: string;
   cantidadElaborada: number;
   observaciones?: string;
+  consumosSnapshot?: ConsumoSnapshotItem[] | null;
   fechaCreacion?: string;
+}
+
+/**
+ * Datos de entrada para editar un lote de producción existente.
+ */
+export interface EditarLoteProduccionInput {
+  productoId: string;
+  cantidadElaborada: number;
+  fecha?: string;
+  observaciones?: string;
 }
 
 /**

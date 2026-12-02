@@ -142,8 +142,9 @@ describe('Servicio de Dominio: Ventas y Cobranzas', () => {
       { id: 'c-3', nombreApellido: 'Lucía Rossi', saldoPendiente: 2500 },
     ];
 
-    it('calcula totales de ventas cobradas, pendientes y clientes deudores', () => {
+    it('calcula totales facturados, cobrados, pendientes y clientes deudores', () => {
       const resumen = calcularResumenFinanciero(ventas, clientes);
+      expect(resumen.totalFacturado).toBe(23000); // 10000 + 5000 + 8000 (excluye Regalo)
       expect(resumen.totalCobrado).toBe(15000);
       expect(resumen.totalPendiente).toBe(10500); // 8000 + 2500 de clientes
       expect(resumen.totalVentas).toBe(4);

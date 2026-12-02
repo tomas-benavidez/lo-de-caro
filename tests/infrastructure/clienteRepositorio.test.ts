@@ -29,7 +29,7 @@ describe('ClienteRepositorio & Mapeadores', () => {
         id: 'c-2',
         nombre_apellido: 'Nehuén',
         telefono: null,
-        saldo_pendiente: null as any,
+        saldo_pendiente: null,
         created_at: '2026-10-10T11:00:00Z',
       };
 
@@ -40,14 +40,18 @@ describe('ClienteRepositorio & Mapeadores', () => {
   });
 
   describe('Métodos del Repositorio con Mock de Supabase', () => {
-    let mockSupabase: any;
+    let mockSupabase: {
+      from: ReturnType<typeof vi.fn>;
+      rpc: ReturnType<typeof vi.fn>;
+    };
     let repo: ClienteRepositorio;
 
     beforeEach(() => {
       mockSupabase = {
         from: vi.fn(),
+        rpc: vi.fn(),
       };
-      repo = new ClienteRepositorio(mockSupabase);
+      repo = new ClienteRepositorio(mockSupabase as unknown as never);
     });
 
     it('debe listar clientes ordenados alfabéticamente', async () => {
@@ -87,42 +91,38 @@ describe('ClienteRepositorio & Mapeadores', () => {
       });
     });
 
-    it('debe registrar un pago de deuda decrementando el saldo pendiente', async () => {
-      // 1. Lectura del saldo actual
+    it('debe delegar registrarPagoDeuda a la RPC cobrar_deuda_cliente y retornar el cliente actualizado', async () => {
+      mockSupabase.rpc.mockResolvedValueOnce({
+        data: { pago_id: 'p-1', saldo_pendiente: 2000, ventas_saldadas_ids: [] },
+        error: null,
+      });
+
       const mockSingleFetch = vi.fn().mockResolvedValue({
-        data: { id: 'c-1', nombre_apellido: 'Ana', saldo_pendiente: 5000 },
+        data: { id: 'c-1', nombre_apellido: 'Ana', telefono: null, saldo_pendiente: 2000 },
         error: null,
       });
-      const mockEqFetch = vi.fn().mockReturnValue({ single: mockSingleFetch });
-      const mockSelectFetch = vi.fn().mockReturnValue({ eq: mockEqFetch });
-
-      // 2. Update del nuevo saldo
-      const mockSingleUpdate = vi.fn().mockResolvedValue({
-        data: { id: 'c-1', nombre_apellido: 'Ana', saldo_pendiente: 2000 },
-        error: null,
-      });
-      const mockSelectUpdate = vi.fn().mockReturnValue({ single: mockSingleUpdate });
-      const mockEqUpdate = vi.fn().mockReturnValue({ select: mockSelectUpdate });
-      const mockUpdate = vi.fn().mockReturnValue({ eq: mockEqUpdate });
-
-      mockSupabase.from.mockImplementation((tabla: string) => {
-        if (tabla === 'clientes') {
-          return {
-            select: mockSelectFetch,
-            update: mockUpdate,
-          };
-        }
-        return {};
+      mockSupabase.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({ single: mockSingleFetch }),
+        }),
       });
 
       const actualizado = await repo.registrarPagoDeuda({
         clienteId: 'c-1',
         monto: 3000,
         metodoPago: 'Transferencia',
+        fecha: '2026-10-15',
+        observaciones: 'Transferencia MP',
       });
 
+      expect(mockSupabase.rpc).toHaveBeenCalledWith('cobrar_deuda_cliente', {
+        p_cliente_id: 'c-1',
+        p_monto: 3000,
+        p_metodo_pago: 'Transferencia',
+        p_fecha: '2026-10-15',
+        p_observaciones: 'Transferencia MP',
+      });
       expect(actualizado.saldoPendiente).toBe(2000);
-      expect(mockUpdate).toHaveBeenCalledWith({ saldo_pendiente: 2000 });
     });
 
     it('debe rechazar montos menores o iguales a cero en registrarPagoDeuda', async () => {
@@ -178,23 +178,65 @@ describe('ClienteRepositorio & Mapeadores', () => {
       ).rejects.toThrow('El nombre y apellido del cliente es obligatorio.');
     });
 
-    it('debe eliminar un cliente por su id', async () => {
-      const mockEq = vi.fn().mockResolvedValue({ error: null });
-      const mockDelete = vi.fn().mockReturnValue({ eq: mockEq });
-      mockSupabase.from.mockReturnValue({ delete: mockDelete });
+    it('debe eliminar un cliente por su id cuando tiene saldo pendiente 0', async () => {
+      const mockSingleFetch = vi.fn().mockResolvedValue({
+        data: { id: 'c-1', saldo_pendiente: 0 },
+        error: null,
+      });
+      const mockEqSelect = vi.fn().mockReturnValue({ single: mockSingleFetch });
+      const mockSelect = vi.fn().mockReturnValue({ eq: mockEqSelect });
+
+      const mockEqDelete = vi.fn().mockResolvedValue({ error: null });
+      const mockDelete = vi.fn().mockReturnValue({ eq: mockEqDelete });
+
+      mockSupabase.from.mockReturnValue({
+        select: mockSelect,
+        delete: mockDelete,
+      });
 
       await repo.eliminar('c-1');
 
       expect(mockDelete).toHaveBeenCalled();
-      expect(mockEq).toHaveBeenCalledWith('id', 'c-1');
+      expect(mockEqDelete).toHaveBeenCalledWith('id', 'c-1');
+    });
+
+    it('debe bloquear la eliminación de un cliente si tiene saldo_pendiente mayor a cero', async () => {
+      const mockSingleFetch = vi.fn().mockResolvedValue({
+        data: { id: 'c-1', saldo_pendiente: 4500 },
+        error: null,
+      });
+      const mockEqSelect = vi.fn().mockReturnValue({ single: mockSingleFetch });
+      const mockSelect = vi.fn().mockReturnValue({ eq: mockEqSelect });
+      const mockDelete = vi.fn();
+
+      mockSupabase.from.mockReturnValue({
+        select: mockSelect,
+        delete: mockDelete,
+      });
+
+      await expect(repo.eliminar('c-1')).rejects.toThrow(
+        /No se puede eliminar el cliente porque tiene un saldo pendiente de \$4500\.00/
+      );
+      expect(mockDelete).not.toHaveBeenCalled();
     });
 
     it('debe propagar error si falla la eliminación de un cliente', async () => {
-      const mockEq = vi.fn().mockResolvedValue({
+      const mockSingleFetch = vi.fn().mockResolvedValue({
+        data: { id: 'c-1', saldo_pendiente: 0 },
+        error: null,
+      });
+      const mockEqSelect = vi.fn().mockReturnValue({ single: mockSingleFetch });
+      const mockSelect = vi.fn().mockReturnValue({ eq: mockEqSelect });
+
+      const mockEqDelete = vi.fn().mockResolvedValue({
         error: { message: 'Fallo de foreign key' },
       });
-      const mockDelete = vi.fn().mockReturnValue({ eq: mockEq });
-      mockSupabase.from.mockReturnValue({ delete: mockDelete });
+      const mockDelete = vi.fn().mockReturnValue({ eq: mockEqDelete });
+
+      mockSupabase.from.mockReturnValue({
+        select: mockSelect,
+        delete: mockDelete,
+      });
 
       await expect(repo.eliminar('c-1')).rejects.toThrow(
         'Error al eliminar cliente: Fallo de foreign key'
@@ -202,4 +244,3 @@ describe('ClienteRepositorio & Mapeadores', () => {
     });
   });
 });
-
