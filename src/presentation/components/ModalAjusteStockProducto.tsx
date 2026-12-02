@@ -226,7 +226,7 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in"
+      className="fixed inset-0 z-50 bg-stone-900/60 dark:bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-modal-ajuste-stock"
@@ -236,47 +236,32 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
       }}
     >
       <div
-        className="relative w-full sm:max-w-md bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-marca-canela/25 overflow-hidden flex flex-col max-h-[92vh]"
+        className="relative w-full sm:max-w-md bg-white dark:bg-[#24201D] rounded-2xl shadow-2xl border border-stone-300 dark:border-[#3A332E] overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Franja superior con acento en gradiente de marca */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-marca-tomate via-marca-canela to-marca-otono shrink-0" />
+        <div className="h-1 w-full bg-gradient-to-r from-marca-tomate via-marca-canela to-marca-otono shrink-0" />
 
         {/* Encabezado */}
-        <div className="px-5 py-4 border-b border-stone-200/80 flex items-center justify-between bg-stone-50/80 shrink-0 relative">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-marca-canela/10 border border-marca-canela/20 flex items-center justify-center text-marca-canela shrink-0">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-              </svg>
-            </div>
-            <div>
-              <h2
-                id="titulo-modal-ajuste-stock"
-                className="font-titular font-bold text-stone-900 text-lg sm:text-xl leading-tight"
-              >
-                Ajustar Stock de Freezer
-              </h2>
-              <p id="descripcion-modal-ajuste-stock" className="text-xs text-stone-500">
-                {producto.nombre} ({producto.categoria})
-              </p>
-            </div>
+        <div className="px-5 py-3.5 border-b border-stone-200 dark:border-[#3A332E] flex items-center justify-between gap-3 bg-stone-50 dark:bg-[#1E1A17] shrink-0">
+          <div className="min-w-0">
+            <h2
+              id="titulo-modal-ajuste-stock"
+              className="font-titular font-bold text-stone-900 dark:text-[#F5F2E4] text-lg sm:text-xl leading-tight"
+            >
+              Ajustar stock
+            </h2>
+            <p id="descripcion-modal-ajuste-stock" className="text-xs text-stone-600 dark:text-[#B8AFA6] mt-0.5 truncate">
+              {producto.nombre} · {producto.categoria}
+            </p>
           </div>
-
-          {/* Detalle decorativo sutil de marca */}
-          <img
-            src="/personajes/Recurso 7.svg"
-            alt=""
-            aria-hidden="true"
-            className="absolute right-14 top-3 w-8 h-8 opacity-15 pointer-events-none select-none hidden sm:block"
-          />
 
           <button
             type="button"
             onClick={handleCerrarYLimpiar}
             disabled={guardando}
             aria-label="Cerrar modal de ajuste de stock"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 active:bg-stone-200 active:scale-95 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:pointer-events-none"
+            className="min-h-[40px] min-w-[40px] shrink-0 flex items-center justify-center text-stone-600 dark:text-[#B8AFA6] hover:text-stone-900 dark:hover:text-[#F5F2E4] hover:bg-stone-200/70 dark:hover:bg-[#2F2A26] active:bg-stone-300/70 dark:active:bg-[#3A332E] active:scale-95 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:pointer-events-none"
           >
             <span className="text-xl leading-none font-bold" aria-hidden="true">&times;</span>
           </button>
@@ -285,13 +270,13 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4">
           {borradorRestaurado && (
-            <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-50 border border-amber-300/80 rounded-lg text-xs text-amber-900">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 rounded-xl text-xs text-amber-900 dark:text-amber-200">
               <span className="font-medium">Borrador restaurado</span>
               <button
                 type="button"
                 onClick={handleDescartarBorrador}
                 disabled={guardando}
-                className="px-2 py-0.5 rounded font-semibold text-marca-tomate bg-white border border-marca-tomate/30 hover:bg-red-50 active:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="px-2.5 py-1 rounded-lg font-semibold text-marca-tomate dark:text-marca-tomateClaro bg-white dark:bg-[#24201D] border border-marca-tomate/30 dark:border-marca-tomateClaro/40 hover:bg-red-50 dark:hover:bg-red-950/40 active:bg-red-100 dark:active:bg-red-950/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 Descartar
               </button>
@@ -301,31 +286,27 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
           {errorValidacion && (
             <div
               role="alert"
-              className="p-3 bg-red-50 border border-marca-tomate/40 rounded-xl text-xs text-stone-900 font-medium space-y-1"
+              className="p-3 bg-red-50 dark:bg-red-950/40 border border-marca-tomate/40 dark:border-marca-tomateClaro/40 rounded-xl text-xs text-marca-tomate dark:text-red-200 font-medium space-y-1"
             >
-              <p className="font-bold text-marca-tomate">Atención:</p>
+              <p className="font-bold">Atención:</p>
               <p>{errorValidacion}</p>
             </div>
           )}
 
           {/* Banner de Aislamiento de Materias Primas */}
-          <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-xs text-stone-800 space-y-1">
-            <div className="flex items-center gap-1.5 font-bold text-amber-900">
-              <span aria-hidden="true">💡</span>
-              <span>Aviso de Inventario</span>
-            </div>
-            <p className="text-stone-700 leading-relaxed text-[11px]">
-              Este ajuste actualiza <strong>únicamente el stock de congelados en freezer</strong>.{' '}
-              <strong>NO descuenta ni repone materias primas</strong> en la alacena porque este
-              plato ya fue cocinado previamente.
+          <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 rounded-xl text-xs text-amber-900 dark:text-amber-200 space-y-1">
+            <p className="font-bold">Aviso de inventario</p>
+            <p className="leading-relaxed text-[11px]">
+              Actualiza <strong>solo el stock en freezer</strong>.{' '}
+              <strong>No descuenta ni repone insumos</strong> en la alacena porque el plato ya fue cocinado.
             </p>
           </div>
 
           {/* Tarjeta de Stock Actual vs Nuevo */}
-          <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-3">
+          <div className="bg-stone-50 dark:bg-[#1E1A17] border border-stone-200 dark:border-[#3A332E] rounded-xl p-3 space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-stone-600 font-medium">Stock actual en freezer:</span>
-              <span className="font-bold text-stone-900">
+              <span className="text-stone-600 dark:text-[#B8AFA6] font-medium">Stock actual en freezer:</span>
+              <span className="font-bold text-stone-900 dark:text-[#F5F2E4]">
                 {producto.stockActual} {producto.unidadVenta}
               </span>
             </div>
@@ -334,9 +315,9 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
             <div className="space-y-1.5">
               <label
                 htmlFor="input-nuevo-stock-fisico"
-                className="block text-xs font-bold text-stone-800"
+                className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6]"
               >
-                Nuevo stock físico contado: <span className="text-marca-tomate">*</span>
+                Nuevo stock físico contado: <span className="text-marca-tomate dark:text-marca-tomateClaro">*</span>
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -354,19 +335,19 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
                   disabled={guardando}
                   required
                   placeholder="0"
-                  className="flex-1 px-3 py-2 text-base font-bold bg-white text-stone-900 border border-stone-300 rounded-lg shadow-sm transition-colors hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed text-center"
+                  className="flex-1 min-w-0 px-3 py-2 text-base font-bold bg-white dark:bg-[#1A1715] text-stone-900 dark:text-[#F5F2E4] placeholder:text-stone-400 dark:placeholder:text-stone-500 border border-stone-300 dark:border-[#4A413B] rounded-xl shadow-sm transition-colors hover:border-stone-400 dark:hover:border-[#63574F] active:border-marca-canela dark:active:border-marca-canelaClaro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro focus-visible:border-marca-canela dark:focus-visible:border-marca-canelaClaro disabled:opacity-50 disabled:bg-stone-100 dark:disabled:bg-[#151210] disabled:cursor-not-allowed text-center"
                 />
-                <span className="text-xs font-semibold text-stone-500 shrink-0">
+                <span className="text-xs font-semibold text-stone-600 dark:text-[#B8AFA6] shrink-0">
                   {producto.unidadVenta}
                 </span>
               </div>
               {nuevoStockNum !== null && nuevoStockNum < 0 && (
-                <p className="text-[11px] font-semibold text-marca-tomate">
+                <p className="text-[11px] font-semibold text-marca-tomate dark:text-marca-tomateClaro">
                   El stock físico no puede ser menor a 0.
                 </p>
               )}
               {nuevoStock.trim() === '' && (
-                <p className="text-[11px] font-medium text-stone-500">
+                <p className="text-[11px] font-medium text-stone-600 dark:text-[#B8AFA6]">
                   Ingresá la cantidad física de unidades en freezer.
                 </p>
               )}
@@ -374,7 +355,7 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
 
             {/* Botones de ajuste rápido (-5, -1, +1, +5) */}
             <div className="space-y-1">
-              <span className="text-[10px] text-stone-500 font-medium">Ajuste rápido táctil:</span>
+              <span className="text-[11px] text-stone-600 dark:text-[#B8AFA6] font-medium">Ajuste rápido:</span>
               <div className="grid grid-cols-4 gap-1.5">
                 {[
                   { valor: -5, etiqueta: '-5' },
@@ -387,7 +368,7 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
                     type="button"
                     onClick={() => aplicarAjusteRelativo(btn.valor)}
                     disabled={guardando || (btn.valor < 0 && (nuevoStockNum ?? 0) <= 0)}
-                    className="min-h-[44px] py-1.5 px-2 text-xs font-bold rounded-lg border border-stone-200 bg-white text-stone-700 hover:bg-stone-100 hover:border-stone-300 active:bg-stone-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    className="min-h-[44px] py-1.5 px-2 text-xs font-bold rounded-xl border border-stone-300 dark:border-[#4A413B] bg-white dark:bg-[#1A1715] text-stone-800 dark:text-[#F5F2E4] hover:bg-stone-100 dark:hover:bg-[#2F2A26] hover:border-stone-400 dark:hover:border-[#63574F] active:bg-stone-200 dark:active:bg-[#3A332E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                     aria-label={`Ajustar ${btn.etiqueta} ${producto.unidadVenta}`}
                   >
                     {btn.etiqueta}
@@ -396,23 +377,23 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
               </div>
             </div>
 
-            {/* Badge de Diferencia */}
-            <div className="pt-2 border-t border-stone-200 flex items-center justify-between text-xs">
-              <span className="text-stone-500 font-medium">Variación de inventario:</span>
+            {/* Diferencia */}
+            <div className="pt-2 border-t border-stone-200 dark:border-[#3A332E] flex items-center justify-between text-xs gap-2">
+              <span className="text-stone-600 dark:text-[#B8AFA6] font-medium">Variación de inventario:</span>
               {nuevoStockNum === null ? (
-                <span className="text-marca-tomate font-semibold bg-red-50 border border-marca-tomate/30 px-2 py-0.5 rounded text-[11px]">
+                <span className="text-marca-tomate dark:text-marca-tomateClaro font-semibold bg-red-50 dark:bg-red-950/40 border border-marca-tomate/30 dark:border-marca-tomateClaro/40 px-2 py-0.5 rounded text-[11px]">
                   Número inválido
                 </span>
               ) : nuevoStockNum < 0 ? (
-                <span className="text-marca-tomate font-bold bg-red-50 border border-marca-tomate/40 px-2 py-0.5 rounded text-[11px]">
+                <span className="text-marca-tomate dark:text-marca-tomateClaro font-bold bg-red-50 dark:bg-red-950/40 border border-marca-tomate/40 dark:border-marca-tomateClaro/40 px-2 py-0.5 rounded text-[11px]">
                   Inválido (no puede ser negativo)
                 </span>
               ) : diferencia === 0 ? (
-                <span className="font-semibold text-stone-600 bg-stone-200/80 px-2 py-0.5 rounded text-[11px]">
+                <span className="font-semibold text-stone-700 dark:text-[#E7E0D6] bg-stone-200/80 dark:bg-[#2F2A26] px-2 py-0.5 rounded text-[11px]">
                   Sin cambios (0 {producto.unidadVenta})
                 </span>
               ) : diferencia > 0 ? (
-                <span className="font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded text-[11px]">
+                <span className="font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 rounded text-[11px]">
                   +{diferencia} {producto.unidadVenta} (Aumento)
                 </span>
               ) : (
@@ -424,9 +405,9 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
           </div>
 
           {/* Selector de Motivo Obligatorio */}
-          <div className="space-y-1.5">
-            <label htmlFor="selector-motivo-ajuste" className="block text-xs font-bold text-stone-800">
-              Motivo del ajuste: <span className="text-marca-tomate">*</span>
+          <div className="space-y-1.5 min-w-0">
+            <label htmlFor="selector-motivo-ajuste" className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6]">
+              Motivo del ajuste: <span className="text-marca-tomate dark:text-marca-tomateClaro">*</span>
             </label>
             <select
               id="selector-motivo-ajuste"
@@ -434,7 +415,7 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
               value={motivo}
               onChange={(e) => setMotivo(e.target.value as MotivoAjusteStock)}
               disabled={guardando}
-              className="w-full px-3 py-2 text-xs bg-white text-stone-900 border border-stone-300 rounded-lg shadow-sm transition-colors hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed"
+              className="w-full px-3 py-2.5 text-xs bg-white dark:bg-[#1A1715] text-stone-900 dark:text-[#F5F2E4] border border-stone-300 dark:border-[#4A413B] rounded-xl shadow-sm transition-colors hover:border-stone-400 dark:hover:border-[#63574F] active:border-marca-canela dark:active:border-marca-canelaClaro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro focus-visible:border-marca-canela dark:focus-visible:border-marca-canelaClaro disabled:opacity-50 disabled:bg-stone-100 dark:disabled:bg-[#151210] disabled:cursor-not-allowed"
             >
               {MOTIVOS_AJUSTE.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -448,7 +429,7 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
           <div className="space-y-1.5">
             <label
               htmlFor="textarea-observaciones-ajuste"
-              className="block text-xs font-medium text-stone-700"
+              className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6]"
             >
               Observaciones adicionales (opcional):
             </label>
@@ -460,12 +441,12 @@ export const ModalAjusteStockProducto: React.FC<ModalAjusteStockProductoProps> =
               onChange={(e) => setObservaciones(e.target.value)}
               disabled={guardando}
               placeholder="ej. Degustación para evento, almuerzo familiar del domingo..."
-              className="w-full px-3 py-2 text-xs bg-white text-stone-900 border border-stone-300 rounded-lg shadow-sm transition-colors placeholder:text-stone-400 hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed resize-none"
+              className="w-full px-3 py-2 text-xs bg-white dark:bg-[#1A1715] text-stone-900 dark:text-[#F5F2E4] border border-stone-300 dark:border-[#4A413B] rounded-xl shadow-sm transition-colors placeholder:text-stone-400 dark:placeholder:text-stone-500 hover:border-stone-400 dark:hover:border-[#63574F] active:border-marca-canela dark:active:border-marca-canelaClaro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro focus-visible:border-marca-canela dark:focus-visible:border-marca-canelaClaro disabled:opacity-50 disabled:bg-stone-100 dark:disabled:bg-[#151210] disabled:cursor-not-allowed resize-none"
             />
           </div>
 
           {/* Botones de Acción */}
-          <div className="pt-3 border-t border-stone-200/80 flex items-center justify-end gap-2.5 shrink-0">
+          <div className="pt-3 border-t border-stone-200 dark:border-[#3A332E] flex items-center justify-end gap-2.5 shrink-0">
             <Boton
               type="button"
               variante="cancelar"

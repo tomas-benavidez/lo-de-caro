@@ -141,15 +141,15 @@ export const ModalNuevoCliente: React.FC<ModalNuevoClienteProps> = ({
   if (!abierto) return null;
 
   const estiloInput =
-    'w-full bg-white border border-stone-300 rounded-xl p-2.5 text-sm text-stone-900 placeholder:text-stone-400 ' +
-    'hover:border-marca-canela active:border-marca-canela ' +
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela ' +
-    'disabled:bg-stone-100 disabled:opacity-50 disabled:cursor-not-allowed ' +
-    'transition-all duration-150';
+    'w-full bg-white dark:bg-[#1A1715] border border-stone-300 dark:border-[#4A413B] rounded-xl p-2.5 text-sm text-stone-900 dark:text-[#F5F2E4] placeholder:text-stone-400 dark:placeholder:text-stone-500 ' +
+    'hover:border-stone-400 dark:hover:border-[#63574F] active:border-marca-canela dark:active:border-marca-canelaClaro ' +
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro focus-visible:border-marca-canela dark:focus-visible:border-marca-canelaClaro ' +
+    'disabled:bg-stone-100 dark:disabled:bg-[#151210] disabled:text-stone-400 dark:disabled:text-stone-600 disabled:border-stone-200 dark:disabled:border-[#2E2824] disabled:cursor-not-allowed ' +
+    'transition-colors duration-150';
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in"
+      className="fixed inset-0 z-50 bg-stone-900/60 dark:bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-modal-nuevo-cliente"
@@ -158,57 +158,39 @@ export const ModalNuevoCliente: React.FC<ModalNuevoClienteProps> = ({
       }}
     >
       <div
-        className="relative w-full max-w-sm bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-marca-canela/25 overflow-hidden flex flex-col"
+        className="relative w-full max-w-sm bg-white dark:bg-[#24201D] rounded-2xl shadow-2xl border border-stone-300 dark:border-[#3A332E] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Franja superior con acento en gradiente de marca */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-marca-tomate via-marca-canela to-marca-otono shrink-0" />
+        <div className="h-1 w-full bg-gradient-to-r from-marca-tomate via-marca-canela to-marca-otono shrink-0" />
 
         {/* Cabecera */}
-        <div className="px-5 py-4 border-b border-stone-200/80 flex items-center justify-between bg-stone-50/80 shrink-0 relative">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-marca-canela/10 border border-marca-canela/20 flex items-center justify-center text-marca-canela shrink-0">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-              </svg>
-            </div>
-            <div>
-              <h2 id="titulo-modal-nuevo-cliente" className="font-titular font-bold text-stone-900 text-lg sm:text-xl">
-                Nuevo Cliente
-              </h2>
-              <p className="text-xs text-stone-500">Agregá un cliente habitual a la agenda</p>
-            </div>
-          </div>
-
-          {/* Detalle decorativo sutil de marca */}
-          <img
-            src="/personajes/Recurso 7.svg"
-            alt=""
-            aria-hidden="true"
-            className="absolute right-14 top-3 w-8 h-8 opacity-15 pointer-events-none select-none hidden sm:block"
-          />
+        <div className="px-5 py-3.5 border-b border-stone-200 dark:border-[#3A332E] flex items-center justify-between gap-3 bg-stone-50 dark:bg-[#1E1A17] shrink-0">
+          <h2 id="titulo-modal-nuevo-cliente" className="font-titular font-bold text-stone-900 dark:text-[#F5F2E4] text-lg sm:text-xl leading-tight">
+            Nuevo Cliente
+          </h2>
 
           <button
             type="button"
             onClick={handleCerrarYLimpiar}
             disabled={guardando}
             aria-label="Cerrar modal"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 active:bg-stone-200 active:scale-95 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:pointer-events-none"
+            className="min-h-[40px] min-w-[40px] shrink-0 flex items-center justify-center text-stone-600 dark:text-[#B8AFA6] hover:text-stone-900 dark:hover:text-[#F5F2E4] hover:bg-stone-200/70 dark:hover:bg-[#2F2A26] active:bg-stone-300/70 dark:active:bg-[#3A332E] active:scale-95 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:pointer-events-none"
           >
             <span className="text-xl leading-none font-bold" aria-hidden="true">&times;</span>
           </button>
         </div>
 
         {/* Formulario */}
-        <form onSubmit={handleSubmit} className="p-4 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
           {borradorRestaurado && (
-            <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-50 border border-amber-300/80 rounded-lg text-xs text-amber-900">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 rounded-xl text-xs text-amber-900 dark:text-amber-200">
               <span className="font-medium">Borrador restaurado</span>
               <button
                 type="button"
                 onClick={handleDescartarBorrador}
                 disabled={guardando}
-                className="px-2 py-0.5 rounded font-semibold text-marca-tomate bg-white border border-marca-tomate/30 hover:bg-red-50 active:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="px-2.5 py-1 rounded-lg font-semibold text-marca-tomate dark:text-marca-tomateClaro bg-white dark:bg-[#24201D] border border-marca-tomate/30 dark:border-marca-tomateClaro/40 hover:bg-red-50 dark:hover:bg-red-950/40 active:bg-red-100 dark:active:bg-red-950/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 Descartar
               </button>
@@ -218,14 +200,14 @@ export const ModalNuevoCliente: React.FC<ModalNuevoClienteProps> = ({
           {errorValidacion && (
             <div
               role="alert"
-              className="p-3 bg-red-50 border border-marca-tomate/40 rounded-xl text-xs text-marca-tomate font-medium"
+              className="p-3 bg-red-50 dark:bg-red-950/40 border border-marca-tomate/40 dark:border-marca-tomateClaro/40 rounded-xl text-xs text-marca-tomate dark:text-red-200 font-medium"
             >
               {errorValidacion}
             </div>
           )}
 
           <div>
-            <label htmlFor="input-nombre-cliente" className="block text-xs font-bold text-stone-700 mb-1">
+            <label htmlFor="input-nombre-cliente" className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1">
               Nombre y Apellido *
             </label>
             <input
@@ -243,7 +225,7 @@ export const ModalNuevoCliente: React.FC<ModalNuevoClienteProps> = ({
           </div>
 
           <div>
-            <label htmlFor="input-telefono-cliente" className="block text-xs font-bold text-stone-700 mb-1">
+            <label htmlFor="input-telefono-cliente" className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1">
               Teléfono de Contacto (Opcional)
             </label>
             <input
@@ -256,10 +238,10 @@ export const ModalNuevoCliente: React.FC<ModalNuevoClienteProps> = ({
               disabled={guardando}
               className={estiloInput}
             />
-            <p className="text-[11px] text-stone-500 mt-1">Permite enviar mensajes de WhatsApp directamente.</p>
+            <p className="text-[11px] text-stone-600 dark:text-[#B8AFA6] mt-1">Permite enviar mensajes de WhatsApp directamente.</p>
           </div>
 
-          <div className="pt-3 border-t border-stone-200/80 flex items-center justify-end gap-2.5">
+          <div className="pt-3 border-t border-stone-200 dark:border-[#3A332E] flex items-center justify-end gap-2.5">
             <Boton
               type="button"
               variante="cancelar"
