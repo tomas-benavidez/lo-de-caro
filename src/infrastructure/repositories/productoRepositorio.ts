@@ -7,7 +7,6 @@ import {
   RecetaIngredienteItem,
   AjusteStockProductoInput,
 } from '../../domain/models/producto.ts';
-
 import { UnidadMedida } from '../../domain/models/materiaPrima.ts';
 import { validarDatosAjusteStock } from '../../domain/services/produccionServicio.ts';
 
@@ -58,7 +57,7 @@ export interface NuevoIngredienteRecetaInput {
 
 /**
  * Consolida la lista de ingredientes sumando cantidades duplicadas del mismo insumo (RF-05)
- * y filtrando cantidades no válidas.
+ * y filtrando cantidades no válidas con precisión de 4 decimales.
  */
 export function consolidarIngredientes(
   ingredientes: NuevoIngredienteRecetaInput[]
@@ -74,7 +73,7 @@ export function consolidarIngredientes(
 
   return Array.from(mapa.entries()).map(([materiaPrimaId, cantidad]) => ({
     materiaPrimaId,
-    cantidad: Math.round(cantidad * 1000) / 1000,
+    cantidad: Math.round(cantidad * 10000) / 10000,
   }));
 }
 
@@ -124,37 +123,6 @@ export function mapearProductoAFila(
 }
 
 /**
- * Convierte un input parcial de actualización a formato snake_case de Postgres.
- */
-export function mapearParcialProductoAFila(
-  producto: Partial<NuevoProductoInput>
-): Partial<Omit<ProductoFila, 'id' | 'created_at' | 'updated_at' | 'receta_ingredientes'>> {
-  const fila: Partial<Omit<ProductoFila, 'id' | 'created_at' | 'updated_at' | 'receta_ingredientes'>> = {};
-  if (producto.nombre !== undefined) {
-    fila.nombre = producto.nombre.trim();
-  }
-  if (producto.categoria !== undefined) {
-    fila.categoria = producto.categoria;
-  }
-  if (producto.unidadVenta !== undefined) {
-    fila.unidad_venta = producto.unidadVenta;
-  }
-  if (producto.precioLista !== undefined) {
-    fila.precio_lista = producto.precioLista;
-  }
-  if (producto.stockActual !== undefined) {
-    fila.stock_actual = producto.stockActual;
-  }
-  if (producto.stockMinimo !== undefined) {
-    fila.stock_minimo = producto.stockMinimo;
-  }
-  if (producto.activo !== undefined) {
-    fila.activo = producto.activo;
-  }
-  return fila;
-}
-
-/**
  * Repositorio de infraestructura para productos y recetas sobre Supabase.
  */
 export class ProductoRepositorio {
@@ -174,7 +142,7 @@ export class ProductoRepositorio {
       throw new Error(`Error al listar productos y recetas: ${error.message}`);
     }
 
-    return (data || []).map(mapearFilaAProducto);
+    return ((data || []) as ProductoFila[]).map(mapearFilaAProducto);
   }
 
   /**
@@ -194,49 +162,38 @@ export class ProductoRepositorio {
       throw new Error(`Error al obtener producto: ${error.message}`);
     }
 
-    return mapearFilaAProducto(data);
+    return mapearFilaAProducto(data as ProductoFila);
   }
 
   /**
-   * Inserta un nuevo producto y sus ingredientes asociados en `receta_ingredientes`.
+   * Crea un nuevo producto y sus ingredientes de forma atómica mediante `guardar_receta`.
    */
   async crear(
     producto: NuevoProductoInput,
     ingredientes: NuevoIngredienteRecetaInput[] = []
   ): Promise<Producto> {
-    const fila = mapearProductoAFila(producto);
-    const { data: productoCreado, error: errorProducto } = await this.cliente
-      .from('productos')
-      .insert(fila)
-      .select('*')
-      .single();
-
-    if (errorProducto || !productoCreado) {
-      throw new Error(`Error al crear producto: ${errorProducto?.message || 'Error desconocido'}`);
-    }
-
     const ingredientesConsolidados = consolidarIngredientes(ingredientes);
 
-    if (ingredientesConsolidados.length > 0) {
-      const filasIngredientes = ingredientesConsolidados.map((item) => ({
-        producto_id: productoCreado.id,
+    const { data: productoId, error } = await this.cliente.rpc('guardar_receta', {
+      p_producto_id: null,
+      p_nombre: producto.nombre.trim(),
+      p_categoria: producto.categoria,
+      p_unidad_venta: producto.unidadVenta,
+      p_precio_lista: producto.precioLista,
+      p_stock_minimo: producto.stockMinimo ?? 5,
+      p_stock_actual: producto.stockActual ?? 0,
+      p_activo: producto.activo ?? true,
+      p_ingredientes: ingredientesConsolidados.map((item) => ({
         materia_prima_id: item.materiaPrimaId,
         cantidad: item.cantidad,
-      }));
+      })),
+    });
 
-      const { error: errorIngredientes } = await this.cliente
-        .from('receta_ingredientes')
-        .insert(filasIngredientes);
-
-      if (errorIngredientes) {
-        // Rollback defensivo: limpiar el producto creado para evitar registros huérfanos sin receta
-        await this.cliente.from('productos').delete().eq('id', productoCreado.id);
-        throw new Error(`Error al guardar ingredientes de la receta: ${errorIngredientes.message}`);
-      }
+    if (error || !productoId) {
+      throw new Error(`Error al crear producto: ${error?.message || 'Error desconocido'}`);
     }
 
-    // Retorna el producto completo consultando con los joins de recetas
-    const productoCompleto = await this.obtenerPorId(productoCreado.id);
+    const productoCompleto = await this.obtenerPorId(String(productoId));
     if (!productoCompleto) {
       throw new Error('No se pudo recuperar el producto recién creado.');
     }
@@ -245,57 +202,60 @@ export class ProductoRepositorio {
   }
 
   /**
-   * Actualiza los datos de un producto y sus ingredientes asociados.
+   * Actualiza un producto y su receta mediante `guardar_receta`, pasando `p_stock_actual: null`
+   * para preservar el stock concurrente en freezer.
    */
   async actualizar(
     id: string,
     producto: Partial<NuevoProductoInput>,
     ingredientes?: NuevoIngredienteRecetaInput[]
   ): Promise<Producto> {
-    const fila = mapearParcialProductoAFila(producto);
+    const requiereLecturaPrevia =
+      producto.nombre === undefined ||
+      producto.categoria === undefined ||
+      producto.unidadVenta === undefined ||
+      producto.precioLista === undefined ||
+      producto.stockMinimo === undefined ||
+      ingredientes === undefined;
 
-    if (Object.keys(fila).length > 0) {
-      const { error: errorUpdate } = await this.cliente
-        .from('productos')
-        .update(fila)
-        .eq('id', id);
-
-      if (errorUpdate) {
-        throw new Error(`Error al actualizar producto: ${errorUpdate.message}`);
+    let actual: Producto | null = null;
+    if (requiereLecturaPrevia) {
+      actual = await this.obtenerPorId(id);
+      if (!actual) {
+        throw new Error('El producto a editar no existe.');
       }
     }
 
-    if (ingredientes !== undefined) {
-      // Elimina ingredientes previos y reemplaza con los nuevos consolidados
-      const { error: errorDelete } = await this.cliente
-        .from('receta_ingredientes')
-        .delete()
-        .eq('producto_id', id);
+    const ingredientesEfectivos =
+      ingredientes !== undefined
+        ? consolidarIngredientes(ingredientes)
+        : consolidarIngredientes(
+            (actual?.ingredientes || []).map((i) => ({
+              materiaPrimaId: i.materiaPrimaId,
+              cantidad: i.cantidad,
+            }))
+          );
 
-      if (errorDelete) {
-        throw new Error(`Error al actualizar ingredientes: ${errorDelete.message}`);
-      }
+    const { data: productoId, error } = await this.cliente.rpc('guardar_receta', {
+      p_producto_id: id,
+      p_nombre: (producto.nombre ?? actual!.nombre).trim(),
+      p_categoria: producto.categoria ?? actual!.categoria,
+      p_unidad_venta: producto.unidadVenta ?? actual!.unidadVenta,
+      p_precio_lista: producto.precioLista ?? actual!.precioLista,
+      p_stock_minimo: producto.stockMinimo ?? actual!.stockMinimo,
+      p_stock_actual: null,
+      p_activo: producto.activo ?? actual?.activo ?? true,
+      p_ingredientes: ingredientesEfectivos.map((item) => ({
+        materia_prima_id: item.materiaPrimaId,
+        cantidad: item.cantidad,
+      })),
+    });
 
-      const ingredientesConsolidados = consolidarIngredientes(ingredientes);
-
-      if (ingredientesConsolidados.length > 0) {
-        const filasIngredientes = ingredientesConsolidados.map((item) => ({
-          producto_id: id,
-          materia_prima_id: item.materiaPrimaId,
-          cantidad: item.cantidad,
-        }));
-
-        const { error: errorInsert } = await this.cliente
-          .from('receta_ingredientes')
-          .insert(filasIngredientes);
-
-        if (errorInsert) {
-          throw new Error(`Error al insertar nuevos ingredientes: ${errorInsert.message}`);
-        }
-      }
+    if (error || !productoId) {
+      throw new Error(`Error al actualizar producto: ${error?.message || 'Error desconocido'}`);
     }
 
-    const productoCompleto = await this.obtenerPorId(id);
+    const productoCompleto = await this.obtenerPorId(String(productoId));
     if (!productoCompleto) {
       throw new Error('No se pudo recuperar el producto actualizado.');
     }
@@ -345,7 +305,6 @@ export class ProductoRepositorio {
 
   /**
    * Elimina un producto por su id. Sus ingredientes se eliminan en cascada.
-
    */
   async eliminar(id: string): Promise<void> {
     const { error } = await this.cliente

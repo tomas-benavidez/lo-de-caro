@@ -1,4 +1,31 @@
 import { RecetaIngredienteItem, EstadoMargen } from '../models/producto.ts';
+import { UnidadMedida } from '../models/materiaPrima.ts';
+
+const FACTORES_CONVERSION: Partial<Record<UnidadMedida, Partial<Record<UnidadMedida, number>>>> = {
+  kg: { kg: 1, g: 1000 },
+  g: { g: 1, kg: 0.001 },
+  l: { l: 1, ml: 1000 },
+  ml: { ml: 1, l: 0.001 },
+  u: { u: 1 },
+};
+
+/**
+ * Retorna el factor multiplicador para convertir una cantidad desde `origen` hacia `destino`,
+ * o `null` si las unidades pertenecen a familias incompatibles.
+ */
+export function obtenerFactorConversion(
+  origen: UnidadMedida,
+  destino: UnidadMedida
+): number | null {
+  return FACTORES_CONVERSION[origen]?.[destino] ?? null;
+}
+
+/**
+ * Indica si dos unidades de medida son convertibles entre sí (ej: kg <-> g, l <-> ml).
+ */
+export function sonUnidadesCompatibles(a: UnidadMedida, b: UnidadMedida): boolean {
+  return obtenerFactorConversion(a, b) !== null;
+}
 
 /**
  * Calcula el costo total de elaboración de 1 unidad de venta sumando sus ingredientes

@@ -1,10 +1,12 @@
 import { Venta } from '../models/venta.ts';
 import { Gasto, CategoriaGasto } from '../models/gasto.ts';
+import { PagoCliente } from '../models/cliente.ts';
 import {
   ProductoVendidoResumen,
   DesgloseGastoCategoria,
   ResumenFinancieroPeriodo,
 } from '../models/finanza.ts';
+import { obtenerMesActualLocal } from '../utils/fechas.ts';
 
 const NOMBRES_MESES = [
   'Enero',
@@ -41,17 +43,18 @@ export function formatearMesLegible(periodo: string): string {
 }
 
 /**
- * Extrae la lista de meses disponibles en base a las fechas de ventas y gastos registrados.
+ * Extrae la lista de meses disponibles en base a las fechas de ventas, gastos y cobranzas registradas.
  * Siempre incluye el mes actual y retorna los meses ordenados de forma descendente.
  */
 export function obtenerMesesDisponibles(
   ventas: Venta[],
   gastos: Gasto[],
   mesActualReferencia?: string,
-  mesesAdicionales?: string[]
+  mesesAdicionales?: string[],
+  pagosClientes: PagoCliente[] = []
 ): string[] {
   const mesActual =
-    mesActualReferencia || new Date().toISOString().slice(0, 7);
+    mesActualReferencia || obtenerMesActualLocal();
   const conjuntoMeses = new Set<string>();
 
   conjuntoMeses.add(mesActual);
@@ -65,6 +68,12 @@ export function obtenerMesesDisponibles(
   for (const g of gastos) {
     if (g.fecha && /^\d{4}-\d{2}/.test(g.fecha)) {
       conjuntoMeses.add(g.fecha.slice(0, 7));
+    }
+  }
+
+  for (const p of pagosClientes) {
+    if (p.fecha && /^\d{4}-\d{2}/.test(p.fecha)) {
+      conjuntoMeses.add(p.fecha.slice(0, 7));
     }
   }
 
@@ -97,6 +106,19 @@ export function filtrarGastosPorPeriodo(gastos: Gasto[], periodo: string): Gasto
     return gastos;
   }
   return gastos.filter((g) => g.fecha && g.fecha.startsWith(periodo));
+}
+
+/**
+ * Filtra los cobros de cuenta corriente por el período indicado ('YYYY-MM' o 'TODOS').
+ */
+export function filtrarPagosPorPeriodo(
+  pagos: PagoCliente[],
+  periodo: string
+): PagoCliente[] {
+  if (!periodo || periodo === 'TODOS') {
+    return pagos;
+  }
+  return pagos.filter((p) => p.fecha && p.fecha.startsWith(periodo));
 }
 
 /**
@@ -215,19 +237,30 @@ export function calcularTicketPromedio(ventas: Venta[]): number {
 
 /**
  * Calcula el resumen consolidado financiero para un período dado.
+ * Incluye ingresos de mostrador en efectivo/transferencia (`!esCuentaCorriente`)
+ * más cobranzas reales de cuenta corriente (`pagosClientes`) imputadas en el período.
  */
 export function calcularResumenFinancieroPeriodo(
   ventasTotales: Venta[],
   gastosTotales: Gasto[],
   periodo: string,
-  metaRetiro: number
+  metaRetiro: number,
+  pagosClientesTotales: PagoCliente[] = []
 ): ResumenFinancieroPeriodo {
   const ventas = filtrarVentasPorPeriodo(ventasTotales, periodo);
   const gastos = filtrarGastosPorPeriodo(gastosTotales, periodo);
+  const pagosClientes = filtrarPagosPorPeriodo(pagosClientesTotales, periodo);
 
-  const totalCobrado = ventas
-    .filter((v) => v.estadoPago === 'Cobrado')
+  const totalCobradoMostrador = ventas
+    .filter((v) => v.estadoPago === 'Cobrado' && !v.esCuentaCorriente)
     .reduce((sum, v) => sum + (v.total || 0), 0);
+
+  const totalCobradoCuentaCorriente = pagosClientes.reduce(
+    (sum, p) => sum + (Number(p.monto) || 0),
+    0
+  );
+
+  const totalCobrado = totalCobradoMostrador + totalCobradoCuentaCorriente;
 
   const totalPendiente = ventas
     .filter((v) => v.estadoPago === 'Pendiente')

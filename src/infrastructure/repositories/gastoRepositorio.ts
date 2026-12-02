@@ -3,6 +3,7 @@ import { supabase as clientePorDefecto } from '../supabase/cliente.ts';
 import {
   Gasto,
   NuevoGastoInput,
+  EditarGastoInput,
   MetodoPagoGasto,
   DetalleCompraMateriaPrima,
   CategoriaGasto,
@@ -12,6 +13,7 @@ import {
   calcularNuevoCostoUnitario,
   validarNuevoGasto,
 } from '../../domain/services/gastoServicio.ts';
+import { obtenerFechaHoyLocal } from '../../domain/utils/fechas.ts';
 
 export interface GastoFila {
   id: string;
@@ -19,188 +21,83 @@ export interface GastoFila {
   concepto: string;
   categoria: string;
   monto: number | string;
+  metodo_pago?: string;
+  materia_prima_id?: string | null;
+  cantidad_comprada?: number | string | null;
+  actualizar_costo_unitario?: boolean | null;
+  costo_unitario_previo?: number | string | null;
+  costo_unitario_nuevo?: number | string | null;
   created_at?: string;
+  materias_primas?: {
+    nombre?: string;
+    unidad_medida?: string;
+  } | null;
 }
 
-export interface MetadatosGasto {
-  metodoPago: MetodoPagoGasto;
-  compraMateriaPrima?: DetalleCompraMateriaPrima;
-  costoPrevio?: number;
-}
-
-const STORAGE_PREFIX = 'lo_de_caro_gasto_meta_';
-const memoriaLocal = new Map<string, string>();
-
-const META_TAG_PREFIX = '<!--meta:';
-const META_TAG_SUFFIX = '-->';
-const META_REGEX = /\s*<!--meta:(.*?)-->\s*$/;
+const normalizarMetodoPagoGasto = (valor?: string): MetodoPagoGasto =>
+  valor === 'Transferencia' ? 'Transferencia' : 'Efectivo';
 
 /**
- * Codifica metadatos dentro del texto del concepto para asegurar persistencia
- * atómica en Postgres sin depender exclusivamente del navegador cliente.
- */
-export function codificarConceptoConMetadatos(
-  conceptoBase: string,
-  metadatos: MetadatosGasto
-): string {
-  const payload: Record<string, string | number> = {
-    m: metadatos.metodoPago === 'Transferencia' ? 'T' : 'E',
-  };
-
-  if (metadatos.compraMateriaPrima) {
-    payload.id = metadatos.compraMateriaPrima.materiaPrimaId;
-    payload.c = metadatos.compraMateriaPrima.cantidadComprada;
-    payload.u = metadatos.compraMateriaPrima.unidadMedida;
-    if (metadatos.compraMateriaPrima.nuevoCostoUnitario !== undefined) {
-      payload.nc = metadatos.compraMateriaPrima.nuevoCostoUnitario;
-    }
-  }
-
-  if (metadatos.costoPrevio !== undefined) {
-    payload.cp = metadatos.costoPrevio;
-  }
-
-  const json = JSON.stringify(payload);
-  const tag = ` ${META_TAG_PREFIX}${json}${META_TAG_SUFFIX}`;
-  const maxLongitud = 200;
-  let limpio = conceptoBase.trim();
-  if (limpio.length + tag.length > maxLongitud) {
-    limpio = limpio.slice(0, maxLongitud - tag.length).trim();
-  }
-  return `${limpio}${tag}`;
-}
-
-/**
- * Extrae los metadatos y el texto limpio a partir de un concepto de Postgres.
- */
-export function decodificarConceptoYMetadatos(conceptoBruto: string): {
-  concepto: string;
-  metadatos: MetadatosGasto | null;
-} {
-  const match = conceptoBruto.match(META_REGEX);
-  if (!match) {
-    return { concepto: conceptoBruto, metadatos: null };
-  }
-
-  const textoLimpio = conceptoBruto.replace(META_REGEX, '').trim();
-  try {
-    const raw = JSON.parse(match[1]);
-    const metodoPago: MetodoPagoGasto = raw.m === 'T' ? 'Transferencia' : 'Efectivo';
-    let compraMateriaPrima: DetalleCompraMateriaPrima | undefined;
-
-    if (raw.id && raw.c !== undefined) {
-      compraMateriaPrima = {
-        materiaPrimaId: String(raw.id),
-        nombreMateriaPrima: textoLimpio,
-        cantidadComprada: Number(raw.c),
-        unidadMedida: (raw.u as UnidadMedida) || 'kg',
-        actualizarCostoUnitario: raw.nc !== undefined,
-        nuevoCostoUnitario: raw.nc !== undefined ? Number(raw.nc) : undefined,
-      };
-    }
-
-    return {
-      concepto: textoLimpio,
-      metadatos: {
-        metodoPago,
-        compraMateriaPrima,
-        costoPrevio: raw.cp !== undefined ? Number(raw.cp) : undefined,
-      },
-    };
-  } catch {
-    return { concepto: textoLimpio, metadatos: null };
-  }
-}
-
-/**
- * Obtiene los metadatos almacenados de un gasto (método de pago y detalle de compra).
- */
-export function obtenerMetadatosGasto(gastoId: string): MetadatosGasto | null {
-  try {
-    if (typeof localStorage !== 'undefined' && localStorage.getItem) {
-      const data = localStorage.getItem(`${STORAGE_PREFIX}${gastoId}`);
-      if (data) {
-        return JSON.parse(data);
-      }
-    }
-  } catch {
-    // Continuar al fallback en memoria
-  }
-
-  const enMemoria = memoriaLocal.get(`${STORAGE_PREFIX}${gastoId}`);
-  if (enMemoria) {
-    try {
-      return JSON.parse(enMemoria);
-    } catch {
-      return null;
-    }
-  }
-
-  return null;
-}
-
-/**
- * Guarda los metadatos de un gasto en almacenamiento local y en memoria.
- */
-export function guardarMetadatosGasto(gastoId: string, metadatos: MetadatosGasto): void {
-  const serializado = JSON.stringify(metadatos);
-  memoriaLocal.set(`${STORAGE_PREFIX}${gastoId}`, serializado);
-
-  try {
-    if (typeof localStorage !== 'undefined' && localStorage.setItem) {
-      localStorage.setItem(`${STORAGE_PREFIX}${gastoId}`, serializado);
-    }
-  } catch {
-    // Silencioso ante falta de storage
-  }
-}
-
-/**
- * Elimina los metadatos de un gasto.
- */
-export function eliminarMetadatosGasto(gastoId: string): void {
-  memoriaLocal.delete(`${STORAGE_PREFIX}${gastoId}`);
-
-  try {
-    if (typeof localStorage !== 'undefined' && localStorage.removeItem) {
-      localStorage.removeItem(`${STORAGE_PREFIX}${gastoId}`);
-    }
-  } catch {
-    // Silencioso
-  }
-}
-
-/**
- * Convierte un registro de base de datos Postgres en la entidad de dominio Gasto.
+ * Convierte un registro nativo de Postgres en la entidad de dominio Gasto.
  */
 export function mapearFilaAGasto(fila: GastoFila): Gasto {
-  const decodificado = decodificarConceptoYMetadatos(fila.concepto || '');
-  const metadatosLocales = obtenerMetadatosGasto(fila.id);
+  let compraMateriaPrima: DetalleCompraMateriaPrima | undefined;
 
-  const metodoPago =
-    decodificado.metadatos?.metodoPago || metadatosLocales?.metodoPago || 'Efectivo';
-
-  const compraMateriaPrima =
-    metadatosLocales?.compraMateriaPrima || decodificado.metadatos?.compraMateriaPrima;
-
-  // Sincronizar cache local si venía embebido en Postgres
-  if (decodificado.metadatos && !metadatosLocales) {
-    guardarMetadatosGasto(fila.id, {
-      metodoPago,
-      compraMateriaPrima,
-      costoPrevio: decodificado.metadatos.costoPrevio,
-    });
+  if (fila.materia_prima_id && fila.cantidad_comprada !== null && fila.cantidad_comprada !== undefined) {
+    compraMateriaPrima = {
+      materiaPrimaId: fila.materia_prima_id,
+      nombreMateriaPrima: fila.materias_primas?.nombre || fila.concepto,
+      cantidadComprada: Number(fila.cantidad_comprada),
+      unidadMedida: (fila.materias_primas?.unidad_medida as UnidadMedida) || 'kg',
+      actualizarCostoUnitario: Boolean(fila.actualizar_costo_unitario),
+      nuevoCostoUnitario:
+        fila.costo_unitario_nuevo !== null && fila.costo_unitario_nuevo !== undefined
+          ? Number(fila.costo_unitario_nuevo)
+          : undefined,
+    };
   }
 
   return {
     id: fila.id,
     fecha: fila.fecha,
-    concepto: decodificado.concepto,
+    concepto: fila.concepto,
     categoria: fila.categoria as CategoriaGasto,
     monto: Number(fila.monto) || 0,
-    metodoPago,
+    metodoPago: normalizarMetodoPagoGasto(fila.metodo_pago),
     compraMateriaPrima,
     fechaCreacion: fila.created_at,
+  };
+}
+
+function construirGastoFallback(
+  id: string,
+  fecha: string,
+  input: NuevoGastoInput,
+  materiaPrimaActual?: MateriaPrima
+): Gasto {
+  const conceptoLimpio = input.concepto.trim();
+  let compraMateriaPrima: DetalleCompraMateriaPrima | undefined;
+
+  if (input.categoria === 'Materia Prima' && input.compraMateriaPrima) {
+    const cantidad = Number(input.compraMateriaPrima.cantidadComprada);
+    compraMateriaPrima = {
+      materiaPrimaId: input.compraMateriaPrima.materiaPrimaId,
+      nombreMateriaPrima: materiaPrimaActual?.nombre || conceptoLimpio,
+      cantidadComprada: cantidad,
+      unidadMedida: materiaPrimaActual?.unidadMedida || 'kg',
+      actualizarCostoUnitario: Boolean(input.compraMateriaPrima.actualizarCostoUnitario),
+      nuevoCostoUnitario: calcularNuevoCostoUnitario(Number(input.monto), cantidad),
+    };
+  }
+
+  return {
+    id,
+    fecha,
+    concepto: conceptoLimpio,
+    categoria: input.categoria,
+    monto: Number(input.monto),
+    metodoPago: normalizarMetodoPagoGasto(input.metodoPago),
+    compraMateriaPrima,
   };
 }
 
@@ -217,7 +114,7 @@ export class GastoRepositorio {
   async listar(): Promise<Gasto[]> {
     const { data, error } = await this.cliente
       .from('gastos')
-      .select('*')
+      .select('*, materias_primas(nombre, unidad_medida)')
       .order('fecha', { ascending: false })
       .order('created_at', { ascending: false });
 
@@ -225,12 +122,31 @@ export class GastoRepositorio {
       throw new Error(`Error al listar gastos: ${error.message}`);
     }
 
-    return (data || []).map((fila) => mapearFilaAGasto(fila));
+    return ((data || []) as GastoFila[]).map(mapearFilaAGasto);
   }
 
   /**
-   * Registra un nuevo gasto. Si corresponde a compra de materia prima,
-   * consulta el stock actual en Supabase y actualiza atómicamente con rollback defensivo.
+   * Obtiene un gasto por su id con datos de la materia prima vinculada.
+   */
+  async obtenerPorId(id: string): Promise<Gasto | null> {
+    const { data, error } = await this.cliente
+      .from('gastos')
+      .select('*, materias_primas(nombre, unidad_medida)')
+      .eq('id', id)
+      .single();
+
+    if (error) {
+      if (error.code === 'PGRST116') {
+        return null;
+      }
+      throw new Error(`Error al obtener gasto: ${error.message}`);
+    }
+
+    return data ? mapearFilaAGasto(data as GastoFila) : null;
+  }
+
+  /**
+   * Registra un nuevo gasto de forma atómica en Postgres mediante la RPC `registrar_gasto`.
    */
   async registrarGasto(
     input: NuevoGastoInput,
@@ -241,224 +157,99 @@ export class GastoRepositorio {
       throw new Error(validacion.error || 'Datos de gasto inválidos');
     }
 
-    const fechaGasto = input.fecha || new Date().toISOString().split('T')[0];
+    const fechaGasto = input.fecha || obtenerFechaHoyLocal();
     const conceptoLimpio = input.concepto.trim();
+    const esCompraMp = input.categoria === 'Materia Prima' && Boolean(input.compraMateriaPrima);
 
-    if (input.categoria === 'Materia Prima' && input.compraMateriaPrima) {
-      const { materiaPrimaId, cantidadComprada, actualizarCostoUnitario } =
-        input.compraMateriaPrima;
+    const { data: gastoId, error } = await this.cliente.rpc('registrar_gasto', {
+      p_fecha: fechaGasto,
+      p_concepto: conceptoLimpio,
+      p_categoria: input.categoria,
+      p_monto: Number(input.monto),
+      p_metodo_pago: normalizarMetodoPagoGasto(input.metodoPago),
+      p_materia_prima_id: esCompraMp ? input.compraMateriaPrima!.materiaPrimaId : null,
+      p_cantidad_comprada: esCompraMp ? Number(input.compraMateriaPrima!.cantidadComprada) : null,
+      p_actualizar_costo: esCompraMp
+        ? Boolean(input.compraMateriaPrima!.actualizarCostoUnitario)
+        : false,
+    });
 
-      // 1. Consultar el estado real de la materia prima en base de datos
-      const { data: mpData, error: errorFetchMp } = await this.cliente
-        .from('materias_primas')
-        .select('id, nombre, unidad_medida, stock_actual, costo_unitario')
-        .eq('id', materiaPrimaId)
-        .single();
-
-      if (errorFetchMp && !materiaPrimaActual) {
-        throw new Error(
-          `No se pudo encontrar la materia prima a actualizar: ${errorFetchMp.message}`
-        );
-      }
-
-      const stockBase = mpData
-        ? Number(mpData.stock_actual)
-        : materiaPrimaActual
-        ? Number(materiaPrimaActual.stockActual)
-        : 0;
-
-      const cantidad = Number(cantidadComprada);
-      const montoTotal = Number(input.monto);
-      const nuevoCosto = calcularNuevoCostoUnitario(montoTotal, cantidad);
-      const nuevoStock = Math.round((stockBase + cantidad) * 100) / 100;
-      const costoPrevio = mpData
-        ? Number(mpData.costo_unitario)
-        : materiaPrimaActual?.costoUnitario;
-
-      const detalleCompra: DetalleCompraMateriaPrima = {
-        materiaPrimaId,
-        nombreMateriaPrima:
-          mpData?.nombre || materiaPrimaActual?.nombre || conceptoLimpio,
-        cantidadComprada: cantidad,
-        unidadMedida:
-          (mpData?.unidad_medida as UnidadMedida) ||
-          materiaPrimaActual?.unidadMedida ||
-          'kg',
-        actualizarCostoUnitario,
-        nuevoCostoUnitario: nuevoCosto,
-      };
-
-      // 2. Codificar concepto con metadatos para persistencia atómica en Postgres
-      const conceptoConMeta = codificarConceptoConMetadatos(conceptoLimpio, {
-        metodoPago: input.metodoPago,
-        compraMateriaPrima: detalleCompra,
-        costoPrevio,
-      });
-
-      // 3. Insertar el gasto en la tabla gastos
-      const { data: gastoCreado, error: errorGasto } = await this.cliente
-        .from('gastos')
-        .insert({
-          fecha: fechaGasto,
-          concepto: conceptoConMeta,
-          categoria: input.categoria,
-          monto: montoTotal,
-        })
-        .select()
-        .single();
-
-      if (errorGasto || !gastoCreado) {
-        throw new Error(
-          `Error al registrar gasto: ${errorGasto?.message || 'Sin respuesta'}`
-        );
-      }
-
-      // 4. Actualizar materias_primas en base de datos
-      const updatePayload: { stock_actual: number; costo_unitario?: number } = {
-        stock_actual: nuevoStock,
-      };
-
-      if (actualizarCostoUnitario) {
-        updatePayload.costo_unitario = nuevoCosto;
-      }
-
-      const { error: errorMateria } = await this.cliente
-        .from('materias_primas')
-        .update(updatePayload)
-        .eq('id', materiaPrimaId);
-
-      if (errorMateria) {
-        // Rollback defensivo: eliminar el gasto recién creado
-        await this.cliente.from('gastos').delete().eq('id', gastoCreado.id);
-        throw new Error(
-          'Error al actualizar el stock de materia prima. Se revirtió el registro del gasto.'
-        );
-      }
-
-      guardarMetadatosGasto(gastoCreado.id, {
-        metodoPago: input.metodoPago,
-        compraMateriaPrima: detalleCompra,
-        costoPrevio,
-      });
-
-      return {
-        id: gastoCreado.id,
-        fecha: gastoCreado.fecha,
-        concepto: conceptoLimpio,
-        categoria: gastoCreado.categoria as CategoriaGasto,
-        monto: montoTotal,
-        metodoPago: input.metodoPago,
-        compraMateriaPrima: detalleCompra,
-        fechaCreacion: gastoCreado.created_at,
-      };
-    } else {
-      // Gasto estándar sin vinculación a materia prima
-      const conceptoConMeta = codificarConceptoConMetadatos(conceptoLimpio, {
-        metodoPago: input.metodoPago,
-      });
-
-      const { data: gastoCreado, error: errorGasto } = await this.cliente
-        .from('gastos')
-        .insert({
-          fecha: fechaGasto,
-          concepto: conceptoConMeta,
-          categoria: input.categoria,
-          monto: Number(input.monto),
-        })
-        .select()
-        .single();
-
-      if (errorGasto || !gastoCreado) {
-        throw new Error(
-          `Error al registrar gasto: ${errorGasto?.message || 'Sin respuesta'}`
-        );
-      }
-
-      guardarMetadatosGasto(gastoCreado.id, {
-        metodoPago: input.metodoPago,
-      });
-
-      return {
-        id: gastoCreado.id,
-        fecha: gastoCreado.fecha,
-        concepto: conceptoLimpio,
-        categoria: gastoCreado.categoria as CategoriaGasto,
-        monto: Number(gastoCreado.monto),
-        metodoPago: input.metodoPago,
-        fechaCreacion: gastoCreado.created_at,
-      };
+    if (error || !gastoId) {
+      throw new Error(`Error al registrar gasto: ${error?.message || 'Sin respuesta'}`);
     }
+
+    const gastoCompleto = await this.obtenerPorId(String(gastoId));
+    return gastoCompleto || construirGastoFallback(String(gastoId), fechaGasto, input, materiaPrimaActual);
   }
 
   /**
-   * Elimina un gasto. Si tenía compra de materia prima asociada, restituye el stock
-   * consultando la base de datos de forma atómica.
+   * Edita un gasto existente de forma atómica en Postgres mediante la RPC `editar_gasto`.
+   */
+  async editarGasto(
+    id: string,
+    input: EditarGastoInput,
+    materiaPrimaActual?: MateriaPrima
+  ): Promise<Gasto> {
+    if (!id) {
+      throw new Error('Debe indicar el gasto a editar.');
+    }
+
+    const validacion = validarNuevoGasto(input);
+    if (!validacion.valido) {
+      throw new Error(validacion.error || 'Datos de gasto inválidos');
+    }
+
+    const conceptoLimpio = input.concepto.trim();
+    const esCompraMp = input.categoria === 'Materia Prima' && Boolean(input.compraMateriaPrima);
+
+    const { data: gastoId, error } = await this.cliente.rpc('editar_gasto', {
+      p_gasto_id: id,
+      p_fecha: input.fecha || null,
+      p_concepto: conceptoLimpio,
+      p_categoria: input.categoria,
+      p_monto: Number(input.monto),
+      p_metodo_pago: normalizarMetodoPagoGasto(input.metodoPago),
+      p_materia_prima_id: esCompraMp ? input.compraMateriaPrima!.materiaPrimaId : null,
+      p_cantidad_comprada: esCompraMp ? Number(input.compraMateriaPrima!.cantidadComprada) : null,
+      p_actualizar_costo: esCompraMp
+        ? Boolean(input.compraMateriaPrima!.actualizarCostoUnitario)
+        : false,
+    });
+
+    if (error || !gastoId) {
+      throw new Error(`Error al editar gasto: ${error?.message || 'Sin respuesta'}`);
+    }
+
+    const gastoCompleto = await this.obtenerPorId(String(gastoId));
+    return (
+      gastoCompleto ||
+      construirGastoFallback(
+        String(gastoId),
+        input.fecha || obtenerFechaHoyLocal(),
+        input,
+        materiaPrimaActual
+      )
+    );
+  }
+
+  /**
+   * Elimina un gasto de forma atómica en Postgres mediante la RPC `eliminar_gasto`.
    */
   async eliminarGasto(
     gastoId: string,
-    materiaPrimaActual?: MateriaPrima
+    _materiaPrimaActual?: MateriaPrima
   ): Promise<void> {
-    let detalleCompra = obtenerMetadatosGasto(gastoId)?.compraMateriaPrima;
-    let costoPrevio = obtenerMetadatosGasto(gastoId)?.costoPrevio;
-
-    if (!detalleCompra) {
-      const { data: gastoDb } = await this.cliente
-        .from('gastos')
-        .select('concepto')
-        .eq('id', gastoId)
-        .single();
-
-      if (gastoDb?.concepto) {
-        const decodificado = decodificarConceptoYMetadatos(gastoDb.concepto);
-        if (decodificado.metadatos?.compraMateriaPrima) {
-          detalleCompra = decodificado.metadatos.compraMateriaPrima;
-          costoPrevio = decodificado.metadatos.costoPrevio;
-        }
-      }
+    if (!gastoId) {
+      throw new Error('Debe indicar el gasto a eliminar.');
     }
 
-    // Si tenía materia prima vinculada, restituir el stock restando la cantidad
-    if (detalleCompra) {
-      const mpId = detalleCompra.materiaPrimaId;
-      const { data: mpData } = await this.cliente
-        .from('materias_primas')
-        .select('stock_actual, costo_unitario')
-        .eq('id', mpId)
-        .single();
-
-      const stockActual = mpData
-        ? Number(mpData.stock_actual)
-        : materiaPrimaActual
-        ? Number(materiaPrimaActual.stockActual)
-        : 0;
-
-      const cantidadARestar = Number(detalleCompra.cantidadComprada);
-      const stockRestituido = Math.max(
-        0,
-        Math.round((stockActual - cantidadARestar) * 100) / 100
-      );
-
-      const updateMpPayload: { stock_actual: number; costo_unitario?: number } = {
-        stock_actual: stockRestituido,
-      };
-
-      if (costoPrevio !== undefined) {
-        updateMpPayload.costo_unitario = costoPrevio;
-      }
-
-      await this.cliente
-        .from('materias_primas')
-        .update(updateMpPayload)
-        .eq('id', mpId);
-    }
-
-    const { error } = await this.cliente.from('gastos').delete().eq('id', gastoId);
+    const { error } = await this.cliente.rpc('eliminar_gasto', {
+      p_gasto_id: gastoId,
+    });
 
     if (error) {
       throw new Error(`Error al eliminar gasto: ${error.message}`);
     }
-
-    eliminarMetadatosGasto(gastoId);
   }
 }
 
