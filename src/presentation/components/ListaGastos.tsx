@@ -6,6 +6,7 @@ import {
   MetodoPagoGasto,
 } from '../../domain/models/gasto.ts';
 import { filtrarGastos } from '../../domain/services/gastoServicio.ts';
+import { formatearFechaArgentina } from '../../domain/utils/fechas.ts';
 
 export interface ListaGastosProps {
   gastos: Gasto[];
@@ -13,20 +14,9 @@ export interface ListaGastosProps {
   cargando: boolean;
   error: string | null;
   onAbrirNuevoGasto: () => void;
+  onEditarGasto?: (gasto: Gasto) => void;
   onEliminarGasto: (gasto: Gasto) => void;
   onReintentar: () => void;
-}
-
-/**
- * Formatea una fecha YYYY-MM-DD a formato argentino DD/MM/YYYY.
- */
-export function formatearFecha(fechaStr: string): string {
-  if (!fechaStr) return '';
-  const partes = fechaStr.split('T')[0].split('-');
-  if (partes.length === 3) {
-    return `${partes[2]}/${partes[1]}/${partes[0]}`;
-  }
-  return fechaStr;
 }
 
 const CATEGORIAS_FILTRO: CategoriaGastoFiltro[] = [
@@ -52,6 +42,7 @@ export const ListaGastos: React.FC<ListaGastosProps> = ({
   cargando,
   error,
   onAbrirNuevoGasto,
+  onEditarGasto,
   onEliminarGasto,
   onReintentar,
 }) => {
@@ -81,7 +72,7 @@ export const ListaGastos: React.FC<ListaGastosProps> = ({
     'w-full bg-white/95 border border-stone-300 rounded-lg p-2.5 pl-9 text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 ' +
     'hover:border-stone-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela ' +
     'focus-visible:border-marca-canela active:border-marca-canela disabled:bg-stone-100 disabled:cursor-not-allowed ' +
-    'shadow-2xs transition-colors';
+    'shadow-sm transition-colors';
 
   if (cargando && gastos.length === 0) {
     return (
@@ -128,6 +119,27 @@ export const ListaGastos: React.FC<ListaGastosProps> = ({
 
   return (
     <section className="space-y-5" aria-label="Módulo de Gastos y Egresos del Obrador">
+      {error && gastos.length > 0 && (
+        <div
+          role="alert"
+          className="p-3.5 bg-red-50/95 border border-marca-tomate/35 rounded-xl text-stone-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm"
+        >
+          <div className="flex items-center gap-2 text-xs text-marca-tomate font-semibold">
+            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onReintentar}
+            disabled={cargando}
+            className="self-start sm:self-auto px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-marca-canela border border-marca-canela/40 hover:bg-marca-canela/10 active:bg-marca-canela/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
       {/* 4.a Cabecera de módulo con ícono de egresos, subtítulo de taller, título de alto impacto y botón CTA */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
@@ -169,7 +181,7 @@ export const ListaGastos: React.FC<ListaGastosProps> = ({
             <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
             </svg>
-            <span>+ Nuevo Gasto</span>
+            <span>Nuevo Gasto</span>
           </button>
         </div>
       </div>
@@ -297,7 +309,7 @@ export const ListaGastos: React.FC<ListaGastosProps> = ({
           <span className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider block">
             Filtrar por Categoría:
           </span>
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
             {CATEGORIAS_FILTRO.map((cat) => {
               const activo = categoriaFiltro === cat;
               return (
@@ -308,7 +320,7 @@ export const ListaGastos: React.FC<ListaGastosProps> = ({
                   onClick={() => setCategoriaFiltro(cat)}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all duration-150 select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:ring-offset-1 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${
                     activo
-                      ? 'bg-marca-canela text-white shadow-xs'
+                      ? 'bg-marca-canela text-white shadow-sm'
                       : 'bg-white/90 text-stone-600 border border-stone-200/80 hover:border-stone-300 hover:text-stone-900 hover:bg-white active:bg-stone-100'
                   }`}
                 >
@@ -334,7 +346,7 @@ export const ListaGastos: React.FC<ListaGastosProps> = ({
                 onClick={() => setMetodoFiltro(metodo)}
                 className={`px-3 py-1 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-700 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${
                   activo
-                    ? 'bg-stone-800 text-white font-semibold shadow-xs'
+                    ? 'bg-stone-800 text-white font-semibold shadow-sm'
                     : 'bg-white/90 text-stone-600 border border-stone-200/80 hover:border-stone-300 hover:text-stone-900 hover:bg-white active:bg-stone-100'
                 }`}
               >
@@ -353,7 +365,7 @@ export const ListaGastos: React.FC<ListaGastosProps> = ({
 
       {/* 4.d Fichas de gastos o Estado Vacío */}
       {gastosFiltrados.length === 0 ? (
-        <div className="text-center py-12 px-4 bg-white/95 backdrop-blur-sm rounded-xl border border-stone-200/80 shadow-xs space-y-3">
+        <div className="text-center py-12 px-4 bg-white/95 backdrop-blur-sm rounded-xl border border-stone-200/80 shadow-sm space-y-3">
           <img
             src="/personajes/Recurso 9.svg"
             alt="Ilustración oficial de gastos y compras del obrador"
@@ -425,7 +437,7 @@ export const ListaGastos: React.FC<ListaGastosProps> = ({
                           d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
                         />
                       </svg>
-                      <span>{formatearFecha(gasto.fecha)}</span>
+                      <span>{formatearFechaArgentina(gasto.fecha)}</span>
                     </div>
 
                     <span
@@ -470,8 +482,8 @@ export const ListaGastos: React.FC<ListaGastosProps> = ({
                   )}
                 </div>
 
-                {/* Lado derecho: Monto y Acción de Anular con 5 estados */}
-                <div className="flex items-center justify-between sm:justify-end gap-4 pt-3 sm:pt-0 border-t sm:border-t-0 border-stone-100">
+                {/* Lado derecho: Monto y Acciones de Editar / Anular con 5 estados */}
+                <div className="flex items-center justify-between sm:justify-end gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-stone-100">
                   <div className="text-left sm:text-right">
                     <span className="text-xs text-stone-400 block sm:hidden">Monto egresado:</span>
                     <span className="font-titular text-xl sm:text-2xl font-bold text-marca-tomate block leading-tight">
@@ -479,15 +491,32 @@ export const ListaGastos: React.FC<ListaGastosProps> = ({
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={cargando}
-                    onClick={() => onEliminarGasto(gasto)}
-                    aria-label={`Anular gasto ${gasto.concepto}`}
-                    className="px-3 py-2 text-xs font-semibold text-stone-500 bg-stone-50/80 hover:text-marca-tomate hover:bg-red-50 hover:border-red-200 active:bg-red-100 active:scale-[0.98] rounded-lg border border-stone-200 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-1 min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                  >
-                    Anular
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {onEditarGasto && (
+                      <button
+                        type="button"
+                        disabled={cargando}
+                        onClick={() => onEditarGasto(gasto)}
+                        aria-label={`Editar gasto ${gasto.concepto}`}
+                        className="px-3 py-2 text-xs font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 hover:text-stone-900 active:bg-stone-300 active:scale-[0.98] rounded-lg border border-stone-200 hover:border-stone-300 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:ring-offset-1 min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <svg className="w-3.5 h-3.5 shrink-0 text-stone-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                        </svg>
+                        <span>Editar</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={cargando}
+                      onClick={() => onEliminarGasto(gasto)}
+                      aria-label={`Anular gasto ${gasto.concepto}`}
+                      className="px-3 py-2 text-xs font-semibold text-stone-500 bg-stone-50/80 hover:text-marca-tomate hover:bg-red-50 hover:border-red-200 active:bg-red-100 active:scale-[0.98] rounded-lg border border-stone-200 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-1 min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      Anular
+                    </button>
+                  </div>
                 </div>
               </div>
             );

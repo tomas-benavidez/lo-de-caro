@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Producto } from '../../domain/models/producto.ts';
 import { MateriaPrima } from '../../domain/models/materiaPrima.ts';
+import { LoteProduccion } from '../../domain/models/loteProduccion.ts';
 import { NuevoLoteProduccionInput } from '../../infrastructure/repositories/loteProduccionRepositorio.ts';
 import { calcularConsumoIngredientes } from '../../domain/services/produccionServicio.ts';
 import { obtenerFechaHoyLocal } from '../../domain/utils/fechas.ts';
@@ -10,6 +11,7 @@ import { Boton } from './Boton.tsx';
 export interface ModalRegistroProduccionProps {
   abierto: boolean;
   productoIdInicial?: string | null;
+  loteAEditar?: LoteProduccion | null;
   productos: Producto[];
   materiasPrimas: MateriaPrima[];
   onCerrar: () => void;
@@ -35,6 +37,7 @@ interface BorradorProduccion {
 export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = ({
   abierto,
   productoIdInicial = null,
+  loteAEditar = null,
   productos,
   materiasPrimas,
   onCerrar,
@@ -59,7 +62,9 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
   const onCerrarRef = useRef(onCerrar);
   const snapshotInicialRef = useRef<string>('');
 
-  const claveBorrador = `produccion_${productoIdInicial || 'nuevo'}`;
+  const claveBorrador = loteAEditar
+    ? `produccion_${loteAEditar.id}`
+    : `produccion_${productoIdInicial || 'nuevo'}`;
   const {
     borradorRestaurado,
     leerBorrador,
@@ -94,20 +99,31 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
     if (claveInicializada === claveBorrador) return;
 
     const borrador = leerBorrador();
-    const productoPorDefecto =
-      productoIdInicial && productosConReceta.some((p) => p.id === productoIdInicial)
-        ? productoIdInicial
-        : productosConReceta.length > 0
-        ? productosConReceta[0].id
-        : '';
+    const productoPorDefecto = loteAEditar
+      ? loteAEditar.productoId
+      : productoIdInicial && productosConReceta.some((p) => p.id === productoIdInicial)
+      ? productoIdInicial
+      : productosConReceta.length > 0
+      ? productosConReceta[0].id
+      : '';
 
-    const iniciales: BorradorProduccion = borrador ?? {
-      productoSeleccionadoId: productoPorDefecto,
-      cantidadElaborada: '5',
-      fecha: obtenerFechaHoyLocal(),
-      observaciones: '',
-      confirmarStockInsuficiente: false,
-    };
+    const iniciales: BorradorProduccion = borrador ?? (
+      loteAEditar
+        ? {
+            productoSeleccionadoId: loteAEditar.productoId,
+            cantidadElaborada: String(loteAEditar.cantidadElaborada),
+            fecha: loteAEditar.fecha || obtenerFechaHoyLocal(),
+            observaciones: loteAEditar.observaciones || '',
+            confirmarStockInsuficiente: false,
+          }
+        : {
+            productoSeleccionadoId: productoPorDefecto,
+            cantidadElaborada: '5',
+            fecha: obtenerFechaHoyLocal(),
+            observaciones: '',
+            confirmarStockInsuficiente: false,
+          }
+    );
 
     setErrorValidacion(null);
     setProductoSeleccionadoId(iniciales.productoSeleccionadoId);
@@ -123,7 +139,16 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
       selectorProductoRef.current?.focus();
     }, 50);
     return () => clearTimeout(timer);
-  }, [abierto, productoIdInicial, claveInicializada, claveBorrador, leerBorrador, marcarBorradorRestaurado, productosConReceta]);
+  }, [
+    abierto,
+    productoIdInicial,
+    loteAEditar,
+    claveInicializada,
+    claveBorrador,
+    leerBorrador,
+    marcarBorradorRestaurado,
+    productosConReceta,
+  ]);
 
   // Completar producto inicial si las recetas terminan de cargar después de abrir
   useEffect(() => {
@@ -175,19 +200,28 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
 
   const handleDescartarBorrador = () => {
     limpiarBorrador();
-    const productoPorDefecto =
-      productoIdInicial && productosConReceta.some((p) => p.id === productoIdInicial)
-        ? productoIdInicial
-        : productosConReceta.length > 0
-        ? productosConReceta[0].id
-        : '';
-    const defaults: BorradorProduccion = {
-      productoSeleccionadoId: productoPorDefecto,
-      cantidadElaborada: '5',
-      fecha: obtenerFechaHoyLocal(),
-      observaciones: '',
-      confirmarStockInsuficiente: false,
-    };
+    const productoPorDefecto = loteAEditar
+      ? loteAEditar.productoId
+      : productoIdInicial && productosConReceta.some((p) => p.id === productoIdInicial)
+      ? productoIdInicial
+      : productosConReceta.length > 0
+      ? productosConReceta[0].id
+      : '';
+    const defaults: BorradorProduccion = loteAEditar
+      ? {
+          productoSeleccionadoId: loteAEditar.productoId,
+          cantidadElaborada: String(loteAEditar.cantidadElaborada),
+          fecha: loteAEditar.fecha || obtenerFechaHoyLocal(),
+          observaciones: loteAEditar.observaciones || '',
+          confirmarStockInsuficiente: false,
+        }
+      : {
+          productoSeleccionadoId: productoPorDefecto,
+          cantidadElaborada: '5',
+          fecha: obtenerFechaHoyLocal(),
+          observaciones: '',
+          confirmarStockInsuficiente: false,
+        };
     setProductoSeleccionadoId(defaults.productoSeleccionadoId);
     setCantidadElaborada(defaults.cantidadElaborada);
     setFecha(defaults.fecha);
@@ -209,16 +243,95 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
     return isNaN(parsed) || parsed < 0 ? 0 : parsed;
   }, [cantidadElaborada]);
 
-  // Simulador de consumo de ingredientes en vivo
+  const esEdicionMismoProducto = Boolean(
+    loteAEditar && productoSeleccionado && productoSeleccionado.id === loteAEditar.productoId
+  );
+
+  // Simulador de consumo de ingredientes en vivo (con delta neto cuando se edita un lote)
   const resumenConsumo = useMemo(() => {
     if (!productoSeleccionado) return null;
+
+    if (!loteAEditar) {
+      return calcularConsumoIngredientes(
+        productoSeleccionado.id,
+        productoSeleccionado.ingredientes,
+        cantidadNumerica,
+        materiasPrimas
+      );
+    }
+
+    // Consumo previo del lote editado (snapshot inmutable si existe, o receta actual del producto previo)
+    const mapaConsumoPrevio = new Map<string, number>();
+    if (loteAEditar.consumosSnapshot && loteAEditar.consumosSnapshot.length > 0) {
+      for (const snap of loteAEditar.consumosSnapshot) {
+        mapaConsumoPrevio.set(
+          snap.materiaPrimaId,
+          (mapaConsumoPrevio.get(snap.materiaPrimaId) ?? 0) + Number(snap.cantidadTotal || 0)
+        );
+      }
+    } else {
+      const productoPrevio = productos.find((p) => p.id === loteAEditar.productoId);
+      if (productoPrevio) {
+        for (const ing of productoPrevio.ingredientes) {
+          const prevTotal =
+            Math.round(Number(ing.cantidad || 0) * loteAEditar.cantidadElaborada * 10000) / 10000;
+          mapaConsumoPrevio.set(
+            ing.materiaPrimaId,
+            (mapaConsumoPrevio.get(ing.materiaPrimaId) ?? 0) + prevTotal
+          );
+        }
+      }
+    }
+
+    const mapaMaterias = new Map<string, MateriaPrima>(materiasPrimas.map((m) => [m.id, m]));
+
+    if (esEdicionMismoProducto) {
+      const ingredientes = productoSeleccionado.ingredientes.map((item) => {
+        const materia = mapaMaterias.get(item.materiaPrimaId);
+        const stockActual = materia ? Number(materia.stockActual) : 0;
+        const requeridaPorUnidad = Number(item.cantidad) || 0;
+        const consumoNuevo =
+          Math.round(requeridaPorUnidad * cantidadNumerica * 10000) / 10000;
+        const consumoPrevio = mapaConsumoPrevio.get(item.materiaPrimaId) ?? 0;
+        const deltaNeto = Math.round((consumoNuevo - consumoPrevio) * 10000) / 10000;
+        const remanente = Math.round((stockActual - deltaNeto) * 10000) / 10000;
+        const insuficiente = deltaNeto > 0 && remanente < 0;
+
+        return {
+          materiaPrimaId: item.materiaPrimaId,
+          nombreMateriaPrima: item.nombreMateriaPrima || materia?.nombre || 'Insumo',
+          cantidadRequeridaPorUnidad: requeridaPorUnidad,
+          cantidadTotalConsumida: deltaNeto,
+          unidadMedida: item.unidadMedida || materia?.unidadMedida || 'u',
+          stockActualDisponible: stockActual,
+          stockRemanenteProyectado: remanente,
+          insuficiente,
+        };
+      });
+
+      return {
+        productoId: productoSeleccionado.id,
+        cantidadElaborada: cantidadNumerica,
+        ingredientes,
+        hayStockInsuficiente: ingredientes.some((i) => i.insuficiente),
+      };
+    }
+
+    // Si cambió de producto al editar, reponemos virtualmente el consumo previo antes de simular el nuevo plato
+    const materiasConRestitucion = materiasPrimas.map((mp) => {
+      const restituir = mapaConsumoPrevio.get(mp.id) ?? 0;
+      return restituir > 0
+        ? { ...mp, stockActual: Math.round((mp.stockActual + restituir) * 10000) / 10000 }
+        : mp;
+    });
+
     return calcularConsumoIngredientes(
       productoSeleccionado.id,
       productoSeleccionado.ingredientes,
       cantidadNumerica,
-      materiasPrimas
+      materiasConRestitucion
     );
-  }, [productoSeleccionado, cantidadNumerica, materiasPrimas]);
+  }, [productoSeleccionado, cantidadNumerica, materiasPrimas, loteAEditar, productos, esEdicionMismoProducto]);
 
   if (!abierto) return null;
 
@@ -310,10 +423,12 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
             </div>
             <div>
               <h2 id="titulo-modal-produccion" className="font-titular font-bold text-stone-900 text-lg sm:text-xl">
-                Cocinar Lote de Producción
+                {loteAEditar ? 'Editar Lote de Producción' : 'Cocinar Lote de Producción'}
               </h2>
               <p className="text-xs text-stone-500">
-                Descuenta materias primas y suma producto al freezer
+                {loteAEditar
+                  ? 'Modificá cantidad, fecha o plato y recalculá automáticamente el stock'
+                  : 'Descuenta materias primas y suma producto al freezer'}
               </p>
             </div>
           </div>
@@ -479,10 +594,16 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
             <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-2.5 shadow-sm">
               <div className="flex items-center justify-between border-b border-stone-100 pb-2">
                 <span className="text-xs font-bold text-stone-800">
-                  Insumos a descontar según receta
+                  {esEdicionMismoProducto
+                    ? 'Variación neta de insumos (edición)'
+                    : 'Insumos a descontar según receta'}
                 </span>
                 <span className="text-[11px] text-stone-500">
-                  {resumenConsumo.ingredientes.length} materias primas
+                  {esEdicionMismoProducto && loteAEditar
+                    ? `Dif. lote: ${
+                        cantidadNumerica - loteAEditar.cantidadElaborada >= 0 ? '+' : ''
+                      }${Math.round((cantidadNumerica - loteAEditar.cantidadElaborada) * 10000) / 10000}`
+                    : `${resumenConsumo.ingredientes.length} materias primas`}
                 </span>
               </div>
 
@@ -507,10 +628,19 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
                     <div className="text-right shrink-0">
                       <span
                         className={`font-bold ${
-                          ing.insuficiente ? 'text-marca-tomate' : 'text-stone-900'
+                          ing.insuficiente
+                            ? 'text-marca-tomate'
+                            : ing.cantidadTotalConsumida < 0
+                            ? 'text-emerald-700'
+                            : 'text-stone-900'
                         }`}
                       >
-                        -{ing.cantidadTotalConsumida} {ing.unidadMedida}
+                        {ing.cantidadTotalConsumida < 0
+                          ? `+${Math.abs(ing.cantidadTotalConsumida)}`
+                          : ing.cantidadTotalConsumida === 0
+                          ? '0'
+                          : `-${ing.cantidadTotalConsumida}`}{' '}
+                        {ing.unidadMedida}
                       </span>
                       <p
                         className={`text-[10px] font-medium ${
@@ -577,7 +707,7 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
               tamano="mediano"
               disabled={guardando || productosConReceta.length === 0}
             >
-              {guardando ? 'Guardando...' : 'Asentar Producción'}
+              {guardando ? 'Guardando...' : loteAEditar ? 'Guardar Cambios' : 'Asentar Producción'}
             </Boton>
           </div>
         </form>

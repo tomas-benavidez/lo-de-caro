@@ -1,18 +1,25 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Cliente, RegistroPagoClienteInput } from '../../domain/models/cliente.ts';
+import {
+  Cliente,
+  PagoCliente,
+  RegistroPagoClienteInput,
+} from '../../domain/models/cliente.ts';
 import { MetodoPago } from '../../domain/models/venta.ts';
+import { obtenerFechaHoyLocal } from '../../domain/utils/fechas.ts';
 import { useBorradorFormulario } from '../hooks/useBorradorFormulario.ts';
 import { Boton } from './Boton.tsx';
 
 export interface ModalCobrarDeudaProps {
   abierto: boolean;
   cliente: Cliente | null;
+  pagoAEditar?: PagoCliente | null;
   onCerrar: () => void;
   onGuardar: (pago: RegistroPagoClienteInput) => Promise<void>;
 }
 
 interface BorradorCobrarDeuda {
   monto: string;
+  fecha: string;
   metodoPago: MetodoPago;
   observaciones: string;
 }
@@ -20,10 +27,12 @@ interface BorradorCobrarDeuda {
 export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
   abierto,
   cliente,
+  pagoAEditar = null,
   onCerrar,
   onGuardar,
 }) => {
   const [monto, setMonto] = useState<string>('');
+  const [fecha, setFecha] = useState<string>('');
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('Efectivo');
   const [observaciones, setObservaciones] = useState<string>('');
   const [guardando, setGuardando] = useState<boolean>(false);
@@ -34,8 +43,8 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
   const onCerrarRef = useRef(onCerrar);
   const snapshotInicialRef = useRef<string>('');
 
-  const clienteId = cliente?.id ?? null;
-  const claveBorrador = `cobrar_deuda_${clienteId || 'sin_id'}`;
+  const entidadActiva = Boolean(cliente || pagoAEditar);
+  const claveBorrador = `cobrar_deuda_${pagoAEditar?.id || cliente?.id || 'nuevo'}`;
   const {
     borradorRestaurado,
     leerBorrador,
@@ -60,7 +69,7 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
   });
 
   useEffect(() => {
-    if (!abierto || !cliente) {
+    if (!abierto || !entidadActiva) {
       setClaveInicializada(null);
       marcarBorradorRestaurado(false);
       return;
@@ -69,13 +78,25 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
     if (claveInicializada === claveBorrador) return;
 
     const borrador = leerBorrador();
-    const iniciales: BorradorCobrarDeuda = borrador ?? {
-      monto: cliente.saldoPendiente > 0 ? cliente.saldoPendiente.toString() : '',
-      metodoPago: 'Efectivo',
-      observaciones: '',
-    };
+    const hoy = obtenerFechaHoyLocal();
+    const iniciales: BorradorCobrarDeuda = borrador ?? (
+      pagoAEditar
+        ? {
+            monto: String(pagoAEditar.monto),
+            fecha: pagoAEditar.fecha || hoy,
+            metodoPago: pagoAEditar.metodoPago || 'Efectivo',
+            observaciones: pagoAEditar.observaciones || '',
+          }
+        : {
+            monto: cliente && cliente.saldoPendiente > 0 ? cliente.saldoPendiente.toString() : '',
+            fecha: hoy,
+            metodoPago: 'Efectivo',
+            observaciones: '',
+          }
+    );
 
     setMonto(iniciales.monto ?? '');
+    setFecha(iniciales.fecha || hoy);
     setMetodoPago(iniciales.metodoPago || 'Efectivo');
     setObservaciones(iniciales.observaciones || '');
     setErrorValidacion(null);
@@ -87,14 +108,33 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
       inputMontoRef.current?.focus();
     }, 50);
     return () => clearTimeout(timer);
-  }, [abierto, clienteId, claveInicializada, claveBorrador, leerBorrador, marcarBorradorRestaurado, cliente]);
+  }, [
+    abierto,
+    entidadActiva,
+    claveInicializada,
+    claveBorrador,
+    leerBorrador,
+    marcarBorradorRestaurado,
+    cliente,
+    pagoAEditar,
+  ]);
 
   useEffect(() => {
-    if (!abierto || !cliente || claveInicializada !== claveBorrador) return;
-    const actual: BorradorCobrarDeuda = { monto, metodoPago, observaciones };
+    if (!abierto || !entidadActiva || claveInicializada !== claveBorrador) return;
+    const actual: BorradorCobrarDeuda = { monto, fecha, metodoPago, observaciones };
     if (JSON.stringify(actual) === snapshotInicialRef.current) return;
     guardarBorrador(actual);
-  }, [abierto, cliente, claveInicializada, claveBorrador, monto, metodoPago, observaciones, guardarBorrador]);
+  }, [
+    abierto,
+    entidadActiva,
+    claveInicializada,
+    claveBorrador,
+    monto,
+    fecha,
+    metodoPago,
+    observaciones,
+    guardarBorrador,
+  ]);
 
   useEffect(() => {
     if (!abierto) return;
@@ -109,14 +149,24 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
   }, [abierto, guardando]);
 
   const handleDescartarBorrador = () => {
-    if (!cliente) return;
+    if (!entidadActiva) return;
     limpiarBorrador();
-    const defaults: BorradorCobrarDeuda = {
-      monto: cliente.saldoPendiente > 0 ? cliente.saldoPendiente.toString() : '',
-      metodoPago: 'Efectivo',
-      observaciones: '',
-    };
+    const hoy = obtenerFechaHoyLocal();
+    const defaults: BorradorCobrarDeuda = pagoAEditar
+      ? {
+          monto: String(pagoAEditar.monto),
+          fecha: pagoAEditar.fecha || hoy,
+          metodoPago: pagoAEditar.metodoPago || 'Efectivo',
+          observaciones: pagoAEditar.observaciones || '',
+        }
+      : {
+          monto: cliente && cliente.saldoPendiente > 0 ? cliente.saldoPendiente.toString() : '',
+          fecha: hoy,
+          metodoPago: 'Efectivo',
+          observaciones: '',
+        };
     setMonto(defaults.monto);
+    setFecha(defaults.fecha);
     setMetodoPago(defaults.metodoPago);
     setObservaciones(defaults.observaciones);
     setErrorValidacion(null);
@@ -124,9 +174,19 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
     inputMontoRef.current?.focus();
   };
 
+  const clienteIdEfectivo = cliente?.id || pagoAEditar?.clienteId || '';
+  const deudaMaximaDisponible = pagoAEditar
+    ? Math.round(((cliente?.saldoPendiente ?? 0) + pagoAEditar.monto) * 100) / 100
+    : cliente?.saldoPendiente ?? 0;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cliente) return;
+    if (!entidadActiva) return;
+
+    if (!clienteIdEfectivo) {
+      setErrorValidacion('No se puede editar un cobro cuyo cliente ya fue eliminado.');
+      return;
+    }
 
     const montoNum = parseFloat(monto);
     if (isNaN(montoNum) || montoNum <= 0) {
@@ -134,9 +194,9 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
       return;
     }
 
-    if (montoNum > cliente.saldoPendiente) {
+    if (montoNum > deudaMaximaDisponible) {
       setErrorValidacion(
-        `El monto ($${montoNum.toLocaleString('es-AR')}) no puede ser mayor a la deuda total ($${cliente.saldoPendiente.toLocaleString('es-AR')}).`
+        `El monto ($${montoNum.toLocaleString('es-AR')}) no puede ser mayor a la deuda total ($${deudaMaximaDisponible.toLocaleString('es-AR')}).`
       );
       return;
     }
@@ -145,8 +205,9 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
     setErrorValidacion(null);
     try {
       await onGuardar({
-        clienteId: cliente.id,
+        clienteId: clienteIdEfectivo,
         monto: montoNum,
+        fecha: fecha || obtenerFechaHoyLocal(),
         metodoPago,
         observaciones: observaciones.trim() || undefined,
       });
@@ -160,7 +221,7 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
     }
   };
 
-  if (!abierto || !cliente) return null;
+  if (!abierto || !entidadActiva) return null;
 
   const estiloInput =
     'w-full bg-white border border-stone-300 rounded-xl p-2.5 text-sm text-stone-900 placeholder:text-stone-400 ' +
@@ -170,7 +231,12 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
     'transition-all duration-150';
 
   const montoNumerico = parseFloat(monto) || 0;
-  const saldoRestante = Math.max(0, cliente.saldoPendiente - montoNumerico);
+  const saldoRestante = Math.max(
+    0,
+    Math.round((deudaMaximaDisponible - montoNumerico) * 100) / 100
+  );
+  const nombreClienteMostrado =
+    cliente?.nombreApellido || pagoAEditar?.nombreCliente || 'Cliente eliminado';
 
   return (
     <div
@@ -199,9 +265,11 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
             </div>
             <div>
               <h2 id="titulo-modal-cobrar-deuda" className="font-titular font-bold text-stone-900 text-lg sm:text-xl">
-                Registrar Cobro
+                {pagoAEditar ? 'Editar Cobro' : 'Registrar Cobro'}
               </h2>
-              <p className="text-xs text-stone-500">Cobranza de cuenta corriente</p>
+              <p className="text-xs text-stone-500">
+                {pagoAEditar ? 'Actualización de cobranza registrada' : 'Cobranza de cuenta corriente'}
+              </p>
             </div>
           </div>
 
@@ -251,13 +319,15 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
 
           {/* Tarjeta de información del cliente */}
           <div className="bg-white rounded-xl p-3 border border-stone-200 space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-stone-800">{cliente.nombreApellido}</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-stone-800">{nombreClienteMostrado}</span>
               <span className="text-[11px] font-semibold text-marca-tomate bg-red-50 px-2 py-0.5 rounded-full border border-red-200">
-                Debe ${cliente.saldoPendiente.toLocaleString('es-AR')}
+                {pagoAEditar
+                  ? `Tope editable $${deudaMaximaDisponible.toLocaleString('es-AR')}`
+                  : `Debe $${(cliente?.saldoPendiente ?? 0).toLocaleString('es-AR')}`}
               </span>
             </div>
-            {cliente.telefono && (
+            {cliente?.telefono && (
               <p className="text-[11px] text-stone-500">Tel: {cliente.telefono}</p>
             )}
           </div>
@@ -270,11 +340,11 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
               </label>
               <button
                 type="button"
-                onClick={() => setMonto(cliente.saldoPendiente.toString())}
-                disabled={guardando}
+                onClick={() => setMonto(deudaMaximaDisponible.toString())}
+                disabled={guardando || deudaMaximaDisponible <= 0}
                 className="text-[11px] text-marca-canela font-semibold hover:underline active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed rounded px-1"
               >
-                Cobrar todo (${cliente.saldoPendiente.toLocaleString('es-AR')})
+                Cobrar todo (${deudaMaximaDisponible.toLocaleString('es-AR')})
               </button>
             </div>
             <input
@@ -299,6 +369,22 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
                 </span>
               </p>
             )}
+          </div>
+
+          {/* Fecha del cobro */}
+          <div>
+            <label htmlFor="input-fecha-cobro" className="block text-xs font-bold text-stone-700 mb-1">
+              Fecha del Cobro
+            </label>
+            <input
+              id="input-fecha-cobro"
+              name="fecha"
+              type="date"
+              value={fecha}
+              onChange={(e) => setFecha(e.target.value)}
+              disabled={guardando}
+              className={estiloInput}
+            />
           </div>
 
           {/* Método de pago */}
@@ -365,9 +451,9 @@ export const ModalCobrarDeuda: React.FC<ModalCobrarDeudaProps> = ({
               type="submit"
               variante="tomate"
               tamano="mediano"
-              disabled={guardando || !monto || parseFloat(monto) <= 0}
+              disabled={guardando || !monto || parseFloat(monto) <= 0 || !clienteIdEfectivo}
             >
-              {guardando ? 'Registrando...' : 'Confirmar Cobro'}
+              {guardando ? 'Guardando...' : pagoAEditar ? 'Guardar Cambios' : 'Confirmar Cobro'}
             </Boton>
           </div>
         </form>

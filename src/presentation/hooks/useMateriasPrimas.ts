@@ -42,53 +42,32 @@ export function useMateriasPrimas(
 
   const crearMateriaPrima = useCallback(
     async (datos: NuevaMateriaPrimaInput): Promise<MateriaPrima> => {
-      setError(null);
-      try {
-        const nueva = await repositorio.crear(datos);
-        setMateriasPrimas((previas) => {
-          const actualizadas = [...previas, nueva];
-          return actualizadas.sort((a, b) => a.nombre.localeCompare(b.nombre));
-        });
-        return nueva;
-      } catch (err) {
-        const mensaje = err instanceof Error ? err.message : 'Error al crear materia prima';
-        setError(mensaje);
-        throw err;
-      }
+      const nueva = await repositorio.crear(datos);
+      setMateriasPrimas((previas) => {
+        const actualizadas = [...previas, nueva];
+        return actualizadas.sort((a, b) => a.nombre.localeCompare(b.nombre));
+      });
+      return nueva;
     },
     [repositorio]
   );
 
   const actualizarMateriaPrima = useCallback(
     async (id: string, datos: Partial<NuevaMateriaPrimaInput>): Promise<MateriaPrima> => {
-      setError(null);
-      try {
-        const actualizada = await repositorio.actualizar(id, datos);
-        setMateriasPrimas((previas) => {
-          const actualizadas = previas.map((item) => (item.id === id ? actualizada : item));
-          return actualizadas.sort((a, b) => a.nombre.localeCompare(b.nombre));
-        });
-        return actualizada;
-      } catch (err) {
-        const mensaje = err instanceof Error ? err.message : 'Error al actualizar materia prima';
-        setError(mensaje);
-        throw err;
-      }
+      const actualizada = await repositorio.actualizar(id, datos);
+      setMateriasPrimas((previas) => {
+        const actualizadas = previas.map((item) => (item.id === id ? actualizada : item));
+        return actualizadas.sort((a, b) => a.nombre.localeCompare(b.nombre));
+      });
+      return actualizada;
     },
     [repositorio]
   );
 
   const eliminarMateriaPrima = useCallback(
     async (id: string): Promise<void> => {
-      setError(null);
-      try {
-        await repositorio.eliminar(id);
-        setMateriasPrimas((previas) => previas.filter((item) => item.id !== id));
-      } catch (err) {
-        const mensaje = err instanceof Error ? err.message : 'Error al eliminar materia prima';
-        setError(mensaje);
-        throw err;
-      }
+      await repositorio.eliminar(id);
+      setMateriasPrimas((previas) => previas.filter((item) => item.id !== id));
     },
     [repositorio]
   );

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { MateriaPrima } from '../../domain/models/materiaPrima.ts';
 import {
+  Gasto,
   NuevoGastoInput,
   CategoriaGasto,
   MetodoPagoGasto,
@@ -12,6 +13,7 @@ import { Boton } from './Boton.tsx';
 
 export interface ModalNuevoGastoProps {
   abierto: boolean;
+  gastoAEditar?: Gasto | null;
   materiasPrimas: MateriaPrima[];
   onCerrar: () => void;
   onGuardar: (
@@ -42,6 +44,7 @@ const CATEGORIAS: { id: CategoriaGasto; label: string; desc: string }[] = [
 
 export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
   abierto,
+  gastoAEditar = null,
   materiasPrimas,
   onCerrar,
   onGuardar,
@@ -66,7 +69,7 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
   const onCerrarRef = useRef(onCerrar);
   const snapshotInicialRef = useRef<string>('');
 
-  const claveBorrador = 'nuevo_gasto';
+  const claveBorrador = gastoAEditar ? `gasto_${gastoAEditar.id}` : 'gasto_nuevo';
   const {
     borradorRestaurado,
     leerBorrador,
@@ -90,7 +93,7 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
     handleCerrarYLimpiarRef.current = handleCerrarYLimpiar;
   });
 
-  // Inicializar formulario únicamente en transición abierto: false -> true
+  // Inicializar formulario únicamente en transición abierto: false -> true o cambio de gastoAEditar
   useEffect(() => {
     if (!abierto) {
       setClaveInicializada(null);
@@ -102,23 +105,44 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
 
     const borrador = leerBorrador();
     const mpInicial = materiasPrimas.length > 0 ? materiasPrimas[0] : null;
-    const iniciales: BorradorNuevoGasto = borrador ?? {
-      concepto: mpInicial ? `Compra ${mpInicial.nombre}` : '',
-      categoria: 'Materia Prima',
-      monto: '',
-      fecha: obtenerFechaHoyLocal(),
-      metodoPago: 'Efectivo',
-      vincularMateriaPrima: true,
-      materiaPrimaId: mpInicial ? mpInicial.id : '',
-      cantidadComprada: '',
-      actualizarCostoUnitario: true,
-    };
+    const hoy = obtenerFechaHoyLocal();
+    const iniciales: BorradorNuevoGasto = borrador ?? (
+      gastoAEditar
+        ? {
+            concepto: gastoAEditar.concepto,
+            categoria: gastoAEditar.categoria,
+            monto: String(gastoAEditar.monto),
+            fecha: gastoAEditar.fecha || hoy,
+            metodoPago: gastoAEditar.metodoPago,
+            vincularMateriaPrima: Boolean(gastoAEditar.compraMateriaPrima),
+            materiaPrimaId:
+              gastoAEditar.compraMateriaPrima?.materiaPrimaId ||
+              (mpInicial ? mpInicial.id : ''),
+            cantidadComprada: gastoAEditar.compraMateriaPrima
+              ? String(gastoAEditar.compraMateriaPrima.cantidadComprada)
+              : '',
+            actualizarCostoUnitario: gastoAEditar.compraMateriaPrima
+              ? gastoAEditar.compraMateriaPrima.actualizarCostoUnitario
+              : true,
+          }
+        : {
+            concepto: mpInicial ? `Compra ${mpInicial.nombre}` : '',
+            categoria: 'Materia Prima',
+            monto: '',
+            fecha: hoy,
+            metodoPago: 'Efectivo',
+            vincularMateriaPrima: true,
+            materiaPrimaId: mpInicial ? mpInicial.id : '',
+            cantidadComprada: '',
+            actualizarCostoUnitario: true,
+          }
+    );
 
     setCategoria(iniciales.categoria);
     setMateriaPrimaId(iniciales.materiaPrimaId);
     setConcepto(iniciales.concepto);
     setMonto(iniciales.monto);
-    setFecha(iniciales.fecha || obtenerFechaHoyLocal());
+    setFecha(iniciales.fecha || hoy);
     setMetodoPago(iniciales.metodoPago);
     setVincularMateriaPrima(iniciales.vincularMateriaPrima);
     setCantidadComprada(iniciales.cantidadComprada);
@@ -131,7 +155,15 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
 
     const timer = setTimeout(() => primerInputRef.current?.focus(), 60);
     return () => clearTimeout(timer);
-  }, [abierto, claveInicializada, claveBorrador, leerBorrador, marcarBorradorRestaurado, materiasPrimas]);
+  }, [
+    abierto,
+    gastoAEditar,
+    claveInicializada,
+    claveBorrador,
+    leerBorrador,
+    marcarBorradorRestaurado,
+    materiasPrimas,
+  ]);
 
   // Completar materiaPrimaId inicial si las materias primas llegan tras abrir sin borrador
   useEffect(() => {
@@ -192,17 +224,36 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
   const handleDescartarBorrador = () => {
     limpiarBorrador();
     const mpInicial = materiasPrimas.length > 0 ? materiasPrimas[0] : null;
-    const defaults: BorradorNuevoGasto = {
-      concepto: mpInicial ? `Compra ${mpInicial.nombre}` : '',
-      categoria: 'Materia Prima',
-      monto: '',
-      fecha: obtenerFechaHoyLocal(),
-      metodoPago: 'Efectivo',
-      vincularMateriaPrima: true,
-      materiaPrimaId: mpInicial ? mpInicial.id : '',
-      cantidadComprada: '',
-      actualizarCostoUnitario: true,
-    };
+    const hoy = obtenerFechaHoyLocal();
+    const defaults: BorradorNuevoGasto = gastoAEditar
+      ? {
+          concepto: gastoAEditar.concepto,
+          categoria: gastoAEditar.categoria,
+          monto: String(gastoAEditar.monto),
+          fecha: gastoAEditar.fecha || hoy,
+          metodoPago: gastoAEditar.metodoPago,
+          vincularMateriaPrima: Boolean(gastoAEditar.compraMateriaPrima),
+          materiaPrimaId:
+            gastoAEditar.compraMateriaPrima?.materiaPrimaId ||
+            (mpInicial ? mpInicial.id : ''),
+          cantidadComprada: gastoAEditar.compraMateriaPrima
+            ? String(gastoAEditar.compraMateriaPrima.cantidadComprada)
+            : '',
+          actualizarCostoUnitario: gastoAEditar.compraMateriaPrima
+            ? gastoAEditar.compraMateriaPrima.actualizarCostoUnitario
+            : true,
+        }
+      : {
+          concepto: mpInicial ? `Compra ${mpInicial.nombre}` : '',
+          categoria: 'Materia Prima',
+          monto: '',
+          fecha: hoy,
+          metodoPago: 'Efectivo',
+          vincularMateriaPrima: true,
+          materiaPrimaId: mpInicial ? mpInicial.id : '',
+          cantidadComprada: '',
+          actualizarCostoUnitario: true,
+        };
     setCategoria(defaults.categoria);
     setMateriaPrimaId(defaults.materiaPrimaId);
     setConcepto(defaults.concepto);
@@ -231,7 +282,7 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
     }
   };
 
-  // Cálculo en vivo del nuevo costo y nuevo stock
+  // Cálculo en vivo del nuevo costo y nuevo stock (ajustando cantidad previa al editar la misma materia prima)
   const calculoImpacto = useMemo(() => {
     if (!vincularMateriaPrima || !materiaPrimaSeleccionada) {
       return null;
@@ -239,8 +290,16 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
     const montoNum = parseFloat(monto) || 0;
     const cantNum = parseFloat(cantidadComprada) || 0;
 
+    const esMismaMateriaEditada =
+      gastoAEditar?.compraMateriaPrima?.materiaPrimaId === materiaPrimaSeleccionada.id;
+    const cantidadPrevia = esMismaMateriaEditada
+      ? Number(gastoAEditar?.compraMateriaPrima?.cantidadComprada || 0)
+      : 0;
+
     const nuevoCosto = calcularNuevoCostoUnitario(montoNum, cantNum);
-    const nuevoStock = materiaPrimaSeleccionada.stockActual + cantNum;
+    const nuevoStock =
+      Math.round((materiaPrimaSeleccionada.stockActual - cantidadPrevia + cantNum) * 10000) /
+      10000;
 
     return {
       nuevoCosto,
@@ -249,7 +308,7 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
       stockActual: materiaPrimaSeleccionada.stockActual,
       unidad: materiaPrimaSeleccionada.unidadMedida,
     };
-  }, [vincularMateriaPrima, materiaPrimaSeleccionada, monto, cantidadComprada]);
+  }, [vincularMateriaPrima, materiaPrimaSeleccionada, monto, cantidadComprada, gastoAEditar]);
 
   if (!abierto) return null;
 
@@ -347,10 +406,12 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
                 id="titulo-modal-nuevo-gasto"
                 className="font-titular font-bold text-stone-900 text-lg sm:text-xl"
               >
-                Nuevo Gasto o Egreso
+                {gastoAEditar ? 'Editar Gasto o Egreso' : 'Nuevo Gasto o Egreso'}
               </h2>
               <p className="text-xs text-stone-500">
-                Registrá compras de insumos, packaging o servicios del local
+                {gastoAEditar
+                  ? 'Modificá importe, fecha, rubro o vínculo con insumos'
+                  : 'Registrá compras de insumos, packaging o servicios del local'}
               </p>
             </div>
           </div>
@@ -680,7 +741,7 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
               tamano="mediano"
               disabled={guardando}
             >
-              {guardando ? 'Guardando...' : 'Registrar Gasto'}
+              {guardando ? 'Guardando...' : gastoAEditar ? 'Guardar Cambios' : 'Registrar Gasto'}
             </Boton>
           </div>
         </form>
