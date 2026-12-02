@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { MateriaPrima, UnidadMedida } from '../../domain/models/materiaPrima.ts';
 import { NuevaMateriaPrimaInput } from '../../infrastructure/repositories/materiaPrimaRepositorio.ts';
+import { useBorradorFormulario } from '../hooks/useBorradorFormulario.ts';
 import { Boton } from './Boton.tsx';
 
 export interface ModalNuevaMateriaPrimaProps {
@@ -8,6 +9,14 @@ export interface ModalNuevaMateriaPrimaProps {
   onCerrar: () => void;
   onGuardar: (datos: NuevaMateriaPrimaInput) => Promise<void>;
   materiaPrimaAEditar?: MateriaPrima | null;
+}
+
+interface BorradorMateriaPrima {
+  nombre: string;
+  unidadMedida: UnidadMedida;
+  costoUnitario: string;
+  stockActual: string;
+  stockMinimo: string;
 }
 
 /**
@@ -26,40 +35,144 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
   const [stockMinimo, setStockMinimo] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
+  const [claveInicializada, setClaveInicializada] = useState<string | null>(null);
 
   const primerInputRef = useRef<HTMLInputElement>(null);
+  const onCerrarRef = useRef(onCerrar);
+  const snapshotInicialRef = useRef<string>('');
   const esEdicion = Boolean(materiaPrimaAEditar);
 
-  // Inicialización de campos, foco inicial y manejo de tecla Escape
+  const materiaId = materiaPrimaAEditar?.id ?? null;
+  const claveBorrador = `materia_prima_${materiaId || 'nuevo'}`;
+  const {
+    borradorRestaurado,
+    leerBorrador,
+    guardarBorrador,
+    limpiarBorrador,
+    marcarBorradorRestaurado,
+  } = useBorradorFormulario<BorradorMateriaPrima>(claveBorrador);
+
   useEffect(() => {
-    if (abierto) {
-      setErrorValidacion(null);
-      if (materiaPrimaAEditar) {
-        setNombre(materiaPrimaAEditar.nombre);
-        setUnidadMedida(materiaPrimaAEditar.unidadMedida);
-        setCostoUnitario(materiaPrimaAEditar.costoUnitario.toString());
-        setStockActual(materiaPrimaAEditar.stockActual.toString());
-        setStockMinimo(materiaPrimaAEditar.stockMinimo.toString());
-      } else {
-        setNombre('');
-        setUnidadMedida('g');
-        setCostoUnitario('');
-        setStockActual('');
-        setStockMinimo('');
-      }
+    onCerrarRef.current = onCerrar;
+  }, [onCerrar]);
 
-      setTimeout(() => primerInputRef.current?.focus(), 50);
+  const handleCerrarYLimpiar = () => {
+    if (guardando) return;
+    limpiarBorrador();
+    onCerrarRef.current();
+  };
 
-      const manejarKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape' && !guardando) {
-          onCerrar();
-        }
-      };
+  const handleCerrarYLimpiarRef = useRef(handleCerrarYLimpiar);
+  useEffect(() => {
+    handleCerrarYLimpiarRef.current = handleCerrarYLimpiar;
+  });
 
-      window.addEventListener('keydown', manejarKeyDown);
-      return () => window.removeEventListener('keydown', manejarKeyDown);
+  // Inicialización de campos solo en transición false -> true o cambio real de materiaId
+  useEffect(() => {
+    if (!abierto) {
+      setClaveInicializada(null);
+      marcarBorradorRestaurado(false);
+      return;
     }
-  }, [abierto, materiaPrimaAEditar, guardando, onCerrar]);
+
+    if (claveInicializada === claveBorrador) return;
+
+    const borrador = leerBorrador();
+    const iniciales: BorradorMateriaPrima = borrador ?? (
+      materiaPrimaAEditar
+        ? {
+            nombre: materiaPrimaAEditar.nombre,
+            unidadMedida: materiaPrimaAEditar.unidadMedida,
+            costoUnitario: materiaPrimaAEditar.costoUnitario.toString(),
+            stockActual: materiaPrimaAEditar.stockActual.toString(),
+            stockMinimo: materiaPrimaAEditar.stockMinimo.toString(),
+          }
+        : {
+            nombre: '',
+            unidadMedida: 'g',
+            costoUnitario: '',
+            stockActual: '',
+            stockMinimo: '',
+          }
+    );
+
+    setNombre(iniciales.nombre);
+    setUnidadMedida(iniciales.unidadMedida);
+    setCostoUnitario(iniciales.costoUnitario);
+    setStockActual(iniciales.stockActual);
+    setStockMinimo(iniciales.stockMinimo);
+    setErrorValidacion(null);
+    setGuardando(false);
+    marcarBorradorRestaurado(Boolean(borrador));
+    snapshotInicialRef.current = JSON.stringify(iniciales);
+    setClaveInicializada(claveBorrador);
+
+    const timer = setTimeout(() => primerInputRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, [abierto, materiaId, claveInicializada, claveBorrador, leerBorrador, marcarBorradorRestaurado, materiaPrimaAEditar]);
+
+  // Persistir borrador al editar campos
+  useEffect(() => {
+    if (!abierto || claveInicializada !== claveBorrador) return;
+    const actual: BorradorMateriaPrima = {
+      nombre,
+      unidadMedida,
+      costoUnitario,
+      stockActual,
+      stockMinimo,
+    };
+    if (JSON.stringify(actual) === snapshotInicialRef.current) return;
+    guardarBorrador(actual);
+  }, [
+    abierto,
+    claveInicializada,
+    claveBorrador,
+    nombre,
+    unidadMedida,
+    costoUnitario,
+    stockActual,
+    stockMinimo,
+    guardarBorrador,
+  ]);
+
+  // Manejo separado de tecla Escape
+  useEffect(() => {
+    if (!abierto) return;
+    const manejarKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !guardando) {
+        handleCerrarYLimpiarRef.current();
+      }
+    };
+    window.addEventListener('keydown', manejarKeyDown);
+    return () => window.removeEventListener('keydown', manejarKeyDown);
+  }, [abierto, guardando]);
+
+  const handleDescartarBorrador = () => {
+    limpiarBorrador();
+    const defaults: BorradorMateriaPrima = materiaPrimaAEditar
+      ? {
+          nombre: materiaPrimaAEditar.nombre,
+          unidadMedida: materiaPrimaAEditar.unidadMedida,
+          costoUnitario: materiaPrimaAEditar.costoUnitario.toString(),
+          stockActual: materiaPrimaAEditar.stockActual.toString(),
+          stockMinimo: materiaPrimaAEditar.stockMinimo.toString(),
+        }
+      : {
+          nombre: '',
+          unidadMedida: 'g',
+          costoUnitario: '',
+          stockActual: '',
+          stockMinimo: '',
+        };
+    setNombre(defaults.nombre);
+    setUnidadMedida(defaults.unidadMedida);
+    setCostoUnitario(defaults.costoUnitario);
+    setStockActual(defaults.stockActual);
+    setStockMinimo(defaults.stockMinimo);
+    setErrorValidacion(null);
+    snapshotInicialRef.current = JSON.stringify(defaults);
+    primerInputRef.current?.focus();
+  };
 
   if (!abierto) return null;
 
@@ -102,13 +215,8 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
         stockMinimo: stockMin,
       });
 
-      // Limpiar y cerrar
-      setNombre('');
-      setCostoUnitario('');
-      setStockActual('');
-      setStockMinimo('');
-      setUnidadMedida('g');
-      onCerrar();
+      limpiarBorrador();
+      onCerrarRef.current();
     } catch (err) {
       const mensaje = err instanceof Error ? err.message : 'Error al guardar la materia prima.';
       setErrorValidacion(mensaje);
@@ -131,7 +239,7 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
       aria-modal="true"
       aria-labelledby="modal-titulo"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !guardando) onCerrar();
+        if (e.target === e.currentTarget && !guardando) handleCerrarYLimpiar();
       }}
     >
       <div
@@ -171,7 +279,7 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
 
           <button
             type="button"
-            onClick={onCerrar}
+            onClick={handleCerrarYLimpiar}
             disabled={guardando}
             aria-label="Cerrar modal"
             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 active:bg-stone-200 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:pointer-events-none"
@@ -182,6 +290,20 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
 
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
+          {borradorRestaurado && (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-50 border border-amber-300/80 rounded-lg text-xs text-amber-900">
+              <span className="font-medium">Borrador restaurado</span>
+              <button
+                type="button"
+                onClick={handleDescartarBorrador}
+                disabled={guardando}
+                className="px-2 py-0.5 rounded font-semibold text-marca-tomate bg-white border border-marca-tomate/30 hover:bg-red-50 active:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Descartar
+              </button>
+            </div>
+          )}
+
           {errorValidacion && (
             <div
               role="alert"
@@ -294,7 +416,7 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
               variante="cancelar"
               tamano="mediano"
               disabled={guardando}
-              onClick={onCerrar}
+              onClick={handleCerrarYLimpiar}
             >
               Cancelar
             </Boton>

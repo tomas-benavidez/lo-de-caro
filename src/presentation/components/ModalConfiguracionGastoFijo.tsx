@@ -17,25 +17,37 @@ export const ModalConfiguracionGastoFijo: React.FC<ModalConfiguracionGastoFijoPr
   const [montoTexto, setMontoTexto] = useState('');
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const abiertoPrevioRef = useRef(false);
+  const onCerrarRef = useRef(onCerrar);
 
   useEffect(() => {
-    if (abierto) {
+    onCerrarRef.current = onCerrar;
+  }, [onCerrar]);
+
+  useEffect(() => {
+    if (abierto && !abiertoPrevioRef.current) {
+      abiertoPrevioRef.current = true;
       setMontoTexto(valorActual > 0 ? valorActual.toString() : '');
       setErrorValidacion(null);
-      setTimeout(() => inputRef.current?.focus(), 50);
+      const timer = setTimeout(() => inputRef.current?.focus(), 50);
+      return () => clearTimeout(timer);
+    }
+    if (!abierto) {
+      abiertoPrevioRef.current = false;
     }
   }, [abierto, valorActual]);
 
   useEffect(() => {
+    if (!abierto) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && abierto) {
+      if (e.key === 'Escape') {
         e.stopImmediatePropagation();
-        onCerrar();
+        onCerrarRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [abierto, onCerrar]);
+  }, [abierto]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

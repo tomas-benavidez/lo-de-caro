@@ -19,8 +19,12 @@ export default defineConfig(({ mode }) => {
 
     react(),
     VitePWA({
-      registerType: "autoUpdate",
-      includeAssets: ["logos/png rojo.svg", "personajes/personaje_principal.png"],
+      registerType: "prompt",
+      includeAssets: [
+        "logos/png rojo.svg",
+        "personajes/personaje_principal.png",
+        "icons/apple-touch-icon.png",
+      ],
       manifest: {
         name: "Lo de Caro - Gestión Gastronómica",
         short_name: "Lo de Caro",
@@ -32,12 +36,12 @@ export default defineConfig(({ mode }) => {
         start_url: "/",
         icons: [
           {
-            src: "/logos/png rojo.png",
+            src: "/icons/icon-192.png",
             sizes: "192x192",
             type: "image/png",
           },
           {
-            src: "/logos/png rojo.png",
+            src: "/icons/icon-512.png",
             sizes: "512x512",
             type: "image/png",
           },
