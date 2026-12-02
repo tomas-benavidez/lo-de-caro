@@ -283,7 +283,7 @@ export const ListaGastos: React.FC<ListaGastosProps> = ({
                 setCategoriaFiltro('Todas');
                 setMetodoFiltro('Todos');
               }}
-              className="inline-flex items-center justify-center font-semibold rounded-lg px-3.5 py-2 text-xs bg-stone-100 dark:bg-[#2E2925] text-stone-800 dark:text-[#F5F2E4] hover:bg-stone-200 dark:hover:bg-[#3A332E] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela cursor-pointer"
+              className="inline-flex items-center justify-center font-semibold rounded-lg px-3.5 py-2 text-xs bg-stone-100 dark:bg-[#2E2925] text-stone-800 dark:text-[#F5F2E4] hover:bg-stone-200 dark:hover:bg-[#3A332E] active:bg-stone-300 dark:active:bg-[#4A413B] active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               Limpiar filtros
             </button>
@@ -291,7 +291,7 @@ export const ListaGastos: React.FC<ListaGastosProps> = ({
             <button
               type="button"
               onClick={onAbrirNuevoGasto}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-marca-tomate hover:bg-marca-tomate/90 active:scale-[0.98] text-white font-bold text-xs sm:text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-marca-tomate hover:bg-marca-tomate/90 active:bg-[#9f1f13] active:scale-[0.98] text-white font-bold text-xs sm:text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               + Cargar primer gasto
             </button>
