@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { CredencialesLogin } from '../../domain/models/auth.ts';
+import { useTema } from '../hooks/useTema.ts';
 import { Boton } from './Boton.tsx';
 
 export interface PantallaLoginProps {
@@ -10,13 +11,14 @@ export interface PantallaLoginProps {
 
 /**
  * Pantalla de inicio de sesión privada y mobile-first para "Lo de Caro".
- * Cumple estrictamente con los 5 estados obligatorios en cada control UI.
+ * Cumple con los 5 estados obligatorios en cada control UI y soporte Claro/Oscuro.
  */
 export const PantallaLogin: React.FC<PantallaLoginProps> = ({
   onIniciarSesion,
   error: errorExterno,
   onLimpiarError,
 }) => {
+  const { esOscuro, alternarTema } = useTema();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [mostrarPassword, setMostrarPassword] = useState(false);
@@ -63,72 +65,88 @@ export const PantallaLogin: React.FC<PantallaLoginProps> = ({
 
   return (
     <div className="min-h-screen w-full flex flex-col justify-center items-center px-4 py-8 sm:px-6 relative bg-[url('/backgrounds/back_mobile_1.png')] md:bg-[url('/backgrounds/back_desktop_1.png')] bg-cover bg-center bg-fixed">
-      {/* Capa de atmósfera cálida para armonizar fondo y legibilidad */}
-      <div className="absolute inset-0 bg-marca-beige/40 backdrop-blur-[1.5px] pointer-events-none" />
+      {/* Velo reforzado para contraste nítido en modo claro y oscuro */}
+      <div className="absolute inset-0 bg-[#F3EFE0]/88 dark:bg-[#181513]/88 backdrop-blur-[2px] pointer-events-none" />
 
-      {/* Contenedor principal de Login con tarjeta limpia y de alto contraste */}
-      <div className="relative w-full max-w-[400px] sm:max-w-md bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl border border-marca-canela/25 overflow-hidden">
-        {/* Franja superior con acento de marca */}
+      {/* Botón de cambio de tema Claro/Oscuro con 5 estados UI */}
+      <div className="absolute top-4 right-4 z-20">
+        <button
+          type="button"
+          onClick={alternarTema}
+          aria-label={esOscuro ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+          className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl border shadow-md transition-all
+            bg-white/95 dark:bg-[#24201D]/95
+            border-stone-300 dark:border-[#3A332E]
+            text-stone-800 dark:text-[#F5F2E4]
+            hover:bg-stone-100 dark:hover:bg-[#2E2925] hover:border-stone-400 dark:hover:border-[#524841]
+            active:scale-[0.98] active:bg-stone-200 dark:active:bg-[#3A332E]
+            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3EFE0] dark:focus-visible:ring-offset-[#181513]
+            disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {esOscuro ? (
+            <svg className="w-4 h-4 text-marca-canelaClaro" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+                d="M12 3v1m0 16v1m8.66-10h-1M4.34 12h-1m15.07 6.07l-.7-.7M6.34 6.34l-.7-.7m12.02 0l-.7.7M6.34 17.66l-.7.7M12 8a4 4 0 100 8 4 4 0 000-8z"
+              />
+            </svg>
+          ) : (
+            <svg className="w-4 h-4 text-marca-canela" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+                d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"
+              />
+            </svg>
+          )}
+          <span>{esOscuro ? 'Claro' : 'Oscuro'}</span>
+        </button>
+      </div>
+
+      {/* Tarjeta opaca con borde y sombra reales */}
+      <div className="relative z-10 w-full max-w-[400px] sm:max-w-md bg-white dark:bg-[#24201D] rounded-3xl shadow-2xl border border-stone-200 dark:border-[#3A332E] overflow-hidden">
         <div className="h-2 w-full bg-gradient-to-r from-marca-tomate via-marca-canela to-marca-otono" />
 
-        {/* Cabecera con Logo Oficial, Ilustración de Caro y Saludo */}
-        <div className="pt-6 pb-4 px-6 text-center border-b border-stone-100/90 relative">
-          {/* Logo oficial de marca */}
+        {/* Cabecera minimalista */}
+        <div className="pt-6 pb-5 px-6 text-center border-b border-stone-200 dark:border-[#3A332E]">
           <div className="mb-3 flex justify-center">
             <img
-              src="/logos/png rojo.svg"
+              src={esOscuro ? '/logos/png beige.svg' : '/logos/png rojo.svg'}
               alt="Logo Lo de Caro"
-              className="h-10 sm:h-12 w-auto object-contain drop-shadow-sm"
+              className="h-11 sm:h-12 w-auto object-contain"
               onError={(e) => {
                 (e.target as HTMLElement).style.display = 'none';
               }}
             />
           </div>
 
-          {/* Personaje Principal como anfitrión de bienvenida */}
-          <div className="relative inline-block my-2">
-            <div className="absolute inset-0 bg-marca-canela/15 rounded-full blur-xl transform scale-125" />
-            <img
-              src="/personajes/personaje_principal.png"
-              alt="Caro, cocinera y creadora de Lo de Caro"
-              className="relative w-28 h-28 sm:w-32 sm:h-32 object-contain mx-auto drop-shadow-lg transition-transform duration-300 hover:scale-105"
-            />
-            {/* Globo de bienvenida tipo sticker artesanal */}
-            <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 bg-marca-beige border border-marca-canela/40 text-marca-canela text-[11px] font-bold px-3 py-0.5 rounded-full shadow-sm whitespace-nowrap">
-              ¡Hola! Qué lindo verte en la cocina
-            </span>
-          </div>
-
-          <h1 className="text-xl sm:text-2xl font-bold text-marca-canela tracking-tight mt-3">
-            Obrador Digital
-          </h1>
-          <p className="text-xs sm:text-sm font-medium text-stone-600 mt-1">
-            Ingresá a tu panel de gestión de recetas, stock y ventas
-          </p>
-
-          {/* Pequeño detalle de personaje secundario como sello de calidad */}
           <img
-            src="/personajes/Recurso 7.svg"
-            alt=""
-            aria-hidden="true"
-            className="absolute top-4 right-4 w-7 h-7 opacity-70 pointer-events-none"
-            onError={(e) => {
-              (e.target as HTMLElement).style.display = 'none';
-            }}
+            src="/personajes/personaje_principal.png"
+            alt="Caro, cocinera y creadora de Lo de Caro"
+            className="w-24 h-24 sm:w-28 sm:h-28 object-contain mx-auto mb-2 drop-shadow-md"
           />
+
+          <h1 className="text-xl sm:text-2xl font-bold text-marca-canela dark:text-marca-canelaClaro tracking-tight">
+            Iniciar sesión
+          </h1>
+          <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 mt-1">
+            Ingresá para administrar recetas, stock y ventas.
+          </p>
         </div>
 
         {/* Formulario de Login */}
         <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-4" noValidate>
-          {/* Alerta de Error Accesible */}
           {errorActual && (
             <div
               role="alert"
               aria-live="assertive"
-              className="p-3.5 rounded-xl bg-marca-tomate/10 border border-marca-tomate/30 text-marca-tomate text-xs sm:text-sm font-medium flex items-start space-x-2 shadow-sm"
+              className="p-3.5 rounded-xl bg-red-50 dark:bg-[#3A1C19] border border-red-300 dark:border-[#7A2F27] text-marca-tomate dark:text-[#F7A399] text-xs sm:text-sm font-medium flex items-start gap-2 shadow-sm"
             >
               <svg
-                className="w-5 h-5 flex-shrink-0 text-marca-tomate mt-0.5"
+                className="w-5 h-5 flex-shrink-0 mt-0.5"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -149,45 +167,46 @@ export const PantallaLogin: React.FC<PantallaLoginProps> = ({
           <div className="space-y-1.5 text-left">
             <label
               htmlFor="email"
-              className="block text-xs sm:text-sm font-bold text-stone-700"
+              className="block text-xs sm:text-sm font-bold text-stone-800 dark:text-[#F5F2E4]"
             >
               Correo electrónico
             </label>
-            <div className="relative">
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                required
-                disabled={cargando}
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (errorActual) {
-                    setErrorLocal(null);
-                    if (onLimpiarError) onLimpiarError();
-                  }
-                }}
-                placeholder="caro@lodecaro.com"
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-300 bg-white text-stone-800 placeholder-stone-400 shadow-sm transition-all
-                  hover:border-stone-400
-                  active:border-marca-canela
-                  focus:outline-none focus:ring-2 focus:ring-marca-canela focus:border-marca-canela
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:ring-offset-1
-                  disabled:bg-stone-100 disabled:text-stone-400 disabled:cursor-not-allowed"
-              />
-            </div>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              disabled={cargando}
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (errorActual) {
+                  setErrorLocal(null);
+                  if (onLimpiarError) onLimpiarError();
+                }
+              }}
+              placeholder="caro@lodecaro.com"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl border shadow-sm transition-all
+                bg-white dark:bg-[#1A1715]
+                border-stone-300 dark:border-[#4A413B]
+                text-stone-900 dark:text-[#F5F2E4]
+                placeholder-stone-400 dark:placeholder-stone-500
+                hover:border-stone-400 dark:hover:border-[#63574F]
+                active:border-marca-canela dark:active:border-marca-canelaClaro
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro focus-visible:border-marca-canela dark:focus-visible:border-marca-canelaClaro focus-visible:ring-offset-1 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#24201D]
+                disabled:bg-stone-100 dark:disabled:bg-[#151210] disabled:text-stone-400 dark:disabled:text-stone-600 disabled:cursor-not-allowed"
+            />
           </div>
 
           {/* Campo: Contraseña */}
           <div className="space-y-1.5 text-left">
             <label
               htmlFor="password"
-              className="block text-xs sm:text-sm font-bold text-stone-700"
+              className="block text-xs sm:text-sm font-bold text-stone-800 dark:text-[#F5F2E4]"
             >
               Contraseña
             </label>
@@ -208,22 +227,25 @@ export const PantallaLogin: React.FC<PantallaLoginProps> = ({
                   }
                 }}
                 placeholder="••••••••"
-                className="w-full px-3.5 py-2.5 pr-10 text-sm rounded-xl border border-stone-300 bg-white text-stone-800 placeholder-stone-400 shadow-sm transition-all
-                  hover:border-stone-400
-                  active:border-marca-canela
-                  focus:outline-none focus:ring-2 focus:ring-marca-canela focus:border-marca-canela
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:ring-offset-1
-                  disabled:bg-stone-100 disabled:text-stone-400 disabled:cursor-not-allowed"
+                className="w-full px-3.5 py-2.5 pr-10 text-sm rounded-xl border shadow-sm transition-all
+                  bg-white dark:bg-[#1A1715]
+                  border-stone-300 dark:border-[#4A413B]
+                  text-stone-900 dark:text-[#F5F2E4]
+                  placeholder-stone-400 dark:placeholder-stone-500
+                  hover:border-stone-400 dark:hover:border-[#63574F]
+                  active:border-marca-canela dark:active:border-marca-canelaClaro
+                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro focus-visible:border-marca-canela dark:focus-visible:border-marca-canelaClaro focus-visible:ring-offset-1 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#24201D]
+                  disabled:bg-stone-100 dark:disabled:bg-[#151210] disabled:text-stone-400 dark:disabled:text-stone-600 disabled:cursor-not-allowed"
               />
               <button
                 type="button"
                 onClick={() => setMostrarPassword((prev) => !prev)}
                 disabled={cargando}
                 aria-label={mostrarPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-stone-400 transition-colors
-                  hover:text-stone-600
-                  active:text-stone-800
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela rounded-lg
+                className="absolute inset-y-0 right-0 px-3 flex items-center text-stone-500 dark:text-stone-400 transition-colors rounded-r-xl
+                  hover:text-stone-800 dark:hover:text-[#F5F2E4]
+                  active:text-marca-canela dark:active:text-marca-canelaClaro
+                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro
                   disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {mostrarPassword ? (
@@ -267,7 +289,6 @@ export const PantallaLogin: React.FC<PantallaLoginProps> = ({
             </div>
           </div>
 
-          {/* Botón de Enviar (Ingresar) con 5 estados obligatorios */}
           <div className="pt-2">
             <Boton
               type="submit"
@@ -277,9 +298,9 @@ export const PantallaLogin: React.FC<PantallaLoginProps> = ({
               className="w-full flex justify-center py-3 text-sm font-bold shadow-md tracking-wide rounded-xl"
             >
               {cargando ? (
-                <span className="inline-flex items-center space-x-2">
+                <span className="inline-flex items-center gap-2">
                   <svg
-                    className="animate-spin -ml-1 mr-2 h-4 w-4 text-white"
+                    className="animate-spin h-4 w-4 text-white"
                     xmlns="http://www.w3.org/2000/svg"
                     fill="none"
                     viewBox="0 0 24 24"
@@ -299,19 +320,19 @@ export const PantallaLogin: React.FC<PantallaLoginProps> = ({
                       d="M4 12a8 8 0 018-8v8H4z"
                     />
                   </svg>
-                  <span>Ingresando a la cocina...</span>
+                  <span>Ingresando...</span>
                 </span>
               ) : (
-                'Ingresar a la cocina'
+                'Ingresar'
               )}
             </Boton>
           </div>
         </form>
 
-        {/* Pie de tarjeta informativo */}
-        <div className="bg-stone-50/80 border-t border-stone-100 py-3 px-6 text-center">
-          <p className="text-xs text-stone-500 font-medium">
-            Panel privado de administración • Lo de Caro — Comida Casera
+        {/* Pie de tarjeta */}
+        <div className="bg-stone-50 dark:bg-[#1E1A17] border-t border-stone-200 dark:border-[#3A332E] py-3 px-6 text-center">
+          <p className="text-xs text-stone-600 dark:text-stone-400 font-medium">
+            Lo de Caro — Comida Casera
           </p>
         </div>
       </div>
