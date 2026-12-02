@@ -30,22 +30,36 @@ export const ModalConfirmacion: React.FC<ModalConfirmacionProps> = ({
   onCancelar,
 }) => {
   const botonCancelarRef = useRef<HTMLButtonElement>(null);
+  const abiertoPrevioRef = useRef(false);
+  const onCancelarRef = useRef(onCancelar);
 
-  // Foco inicial en Cancelar y manejo de tecla Escape
   useEffect(() => {
-    if (abierto) {
-      setTimeout(() => botonCancelarRef.current?.focus(), 50);
+    onCancelarRef.current = onCancelar;
+  }, [onCancelar]);
 
-      const manejarKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape' && !confirmando) {
-          onCancelar();
-        }
-      };
-
-      window.addEventListener('keydown', manejarKeyDown);
-      return () => window.removeEventListener('keydown', manejarKeyDown);
+  // Foco inicial en Cancelar solo al abrir el modal (false -> true)
+  useEffect(() => {
+    if (abierto && !abiertoPrevioRef.current) {
+      const timer = setTimeout(() => botonCancelarRef.current?.focus(), 50);
+      abiertoPrevioRef.current = true;
+      return () => clearTimeout(timer);
     }
-  }, [abierto, confirmando, onCancelar]);
+    if (!abierto) {
+      abiertoPrevioRef.current = false;
+    }
+  }, [abierto]);
+
+  // Manejo separado de tecla Escape
+  useEffect(() => {
+    if (!abierto) return;
+    const manejarKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !confirmando) {
+        onCancelarRef.current();
+      }
+    };
+    window.addEventListener('keydown', manejarKeyDown);
+    return () => window.removeEventListener('keydown', manejarKeyDown);
+  }, [abierto, confirmando]);
 
   if (!abierto) return null;
 
@@ -56,7 +70,11 @@ export const ModalConfirmacion: React.FC<ModalConfirmacionProps> = ({
       aria-modal="true"
       aria-labelledby="modal-confirmacion-titulo"
       aria-describedby="modal-confirmacion-mensaje"
-      onClick={onCancelar}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !confirmando) {
+          onCancelarRef.current();
+        }
+      }}
     >
       <div
         className="relative w-full sm:max-w-md bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-marca-canela/25 overflow-hidden flex flex-col max-h-[90vh]"
