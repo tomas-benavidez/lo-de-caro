@@ -43,11 +43,13 @@ export const BannerActualizacionPwa: React.FC<BannerActualizacionPwaProps> = ({
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-40 bg-stone-900 text-marca-beige border border-marca-canela/40 rounded-2xl shadow-xl px-4 py-3 flex items-center justify-between gap-3 animate-fade-in"
+      className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-40 bg-stone-900 dark:bg-[#24201D] text-marca-beige dark:text-[#F5F2E4] border border-marca-canela/50 dark:border-[#4A413B] rounded-2xl shadow-2xl px-4 py-3 flex items-center justify-between gap-3 animate-fade-in"
     >
       <div className="min-w-0">
-        <p className="text-xs font-bold text-white">Nueva versión disponible</p>
-        <p className="text-[11px] text-stone-300">
+        <p className="text-xs font-bold text-white dark:text-[#F5F2E4]">
+          Nueva versión disponible
+        </p>
+        <p className="text-[11px] text-stone-300 dark:text-stone-300">
           Actualizá cuando termines tu carga actual.
         </p>
       </div>
@@ -56,7 +58,7 @@ export const BannerActualizacionPwa: React.FC<BannerActualizacionPwaProps> = ({
           type="button"
           onClick={() => setActualizacionDisponible(false)}
           disabled={actualizando}
-          className="px-2.5 py-1.5 text-xs font-semibold rounded-lg text-stone-300 bg-transparent hover:text-white hover:bg-stone-800 active:bg-stone-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-beige disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="px-2.5 py-1.5 text-xs font-semibold rounded-lg text-stone-200 bg-transparent hover:text-white hover:bg-stone-800 dark:hover:bg-[#322C28] active:bg-stone-700 dark:active:bg-[#3E3732] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-beige dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           Más tarde
         </button>
