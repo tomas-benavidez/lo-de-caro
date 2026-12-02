@@ -1,5 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Gasto, NuevoGastoInput, ResumenGastos } from '../../domain/models/gasto.ts';
+import {
+  Gasto,
+  NuevoGastoInput,
+  EditarGastoInput,
+  ResumenGastos,
+} from '../../domain/models/gasto.ts';
 import { MateriaPrima } from '../../domain/models/materiaPrima.ts';
 import { calcularResumenGastos } from '../../domain/services/gastoServicio.ts';
 import {
@@ -14,6 +19,7 @@ export interface UseGastosResultado {
   error: string | null;
   recargar: () => Promise<void>;
   registrarGasto: (input: NuevoGastoInput, materiaPrima?: MateriaPrima) => Promise<Gasto>;
+  editarGasto: (id: string, input: EditarGastoInput, materiaPrima?: MateriaPrima) => Promise<Gasto>;
   eliminarGasto: (id: string, materiaPrima?: MateriaPrima) => Promise<void>;
 }
 
@@ -52,33 +58,40 @@ export function useGastos(
 
   const registrarGasto = useCallback(
     async (input: NuevoGastoInput, materiaPrima?: MateriaPrima): Promise<Gasto> => {
-      setError(null);
-      try {
-        const nuevoGasto = await gastoRepo.registrarGasto(input, materiaPrima);
-        setGastos((prev) => [nuevoGasto, ...prev]);
-        return nuevoGasto;
-      } catch (err) {
-        const mensaje =
-          err instanceof Error ? err.message : 'Error al registrar el gasto.';
-        setError(mensaje);
-        throw err;
-      }
+      const nuevoGasto = await gastoRepo.registrarGasto(input, materiaPrima);
+      setGastos((prev) =>
+        [nuevoGasto, ...prev].sort(
+          (a, b) =>
+            b.fecha.localeCompare(a.fecha) ||
+            (b.fechaCreacion || '').localeCompare(a.fechaCreacion || '')
+        )
+      );
+      return nuevoGasto;
+    },
+    [gastoRepo]
+  );
+
+  const editarGasto = useCallback(
+    async (id: string, input: EditarGastoInput, materiaPrima?: MateriaPrima): Promise<Gasto> => {
+      const gastoActualizado = await gastoRepo.editarGasto(id, input, materiaPrima);
+      setGastos((prev) =>
+        prev
+          .map((g) => (g.id === id ? gastoActualizado : g))
+          .sort(
+            (a, b) =>
+              b.fecha.localeCompare(a.fecha) ||
+              (b.fechaCreacion || '').localeCompare(a.fechaCreacion || '')
+          )
+      );
+      return gastoActualizado;
     },
     [gastoRepo]
   );
 
   const eliminarGasto = useCallback(
     async (id: string, materiaPrima?: MateriaPrima): Promise<void> => {
-      setError(null);
-      try {
-        await gastoRepo.eliminarGasto(id, materiaPrima);
-        setGastos((prev) => prev.filter((g) => g.id !== id));
-      } catch (err) {
-        const mensaje =
-          err instanceof Error ? err.message : 'Error al eliminar el gasto.';
-        setError(mensaje);
-        throw err;
-      }
+      await gastoRepo.eliminarGasto(id, materiaPrima);
+      setGastos((prev) => prev.filter((g) => g.id !== id));
     },
     [gastoRepo]
   );
@@ -90,6 +103,7 @@ export function useGastos(
     error,
     recargar,
     registrarGasto,
+    editarGasto,
     eliminarGasto,
   };
 }

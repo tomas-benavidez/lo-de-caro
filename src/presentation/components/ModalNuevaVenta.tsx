@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Producto } from '../../domain/models/producto.ts';
 import { Cliente } from '../../domain/models/cliente.ts';
 import {
+  Venta,
   NuevaVentaInput,
   EstadoCobranza,
   MetodoPago,
@@ -35,6 +36,8 @@ interface BorradorNuevaVenta {
 
 export interface ModalNuevaVentaProps {
   abierto: boolean;
+  ventaAEditar?: Venta | null;
+  clienteRecienCreadoId?: string | null;
   clientes: Cliente[];
   productos: Producto[];
   onCerrar: () => void;
@@ -44,6 +47,8 @@ export interface ModalNuevaVentaProps {
 
 export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
   abierto,
+  ventaAEditar = null,
+  clienteRecienCreadoId = null,
   clientes,
   productos,
   onCerrar,
@@ -68,8 +73,12 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
   const selectClienteRef = useRef<HTMLSelectElement>(null);
   const onCerrarRef = useRef(onCerrar);
   const snapshotInicialRef = useRef<string>('');
+  const clienteCreadoAplicadoRef = useRef<string | null>(null);
 
-  const claveBorrador = 'nueva_venta';
+  const claveBorrador = ventaAEditar ? `venta_${ventaAEditar.id}` : 'venta_nuevo';
+  const esVentaSaldadaCtaCte = Boolean(
+    ventaAEditar?.esCuentaCorriente && ventaAEditar.estadoPago === 'Cobrado'
+  );
   const {
     borradorRestaurado,
     leerBorrador,
@@ -93,10 +102,11 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
     handleCerrarYLimpiarRef.current = handleCerrarYLimpiar;
   });
 
-  // Inicialización de campos únicamente en transición abierto: false -> true
+  // Inicialización de campos únicamente en transición abierto: false -> true o cambio de ventaAEditar
   useEffect(() => {
     if (!abierto) {
       setClaveInicializada(null);
+      clienteCreadoAplicadoRef.current = null;
       marcarBorradorRestaurado(false);
       return;
     }
@@ -120,6 +130,20 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                 precioUnitarioTexto: it.precioUnitarioTexto ?? String(it.precioUnitario),
               }))
             : [],
+        }
+      : ventaAEditar
+      ? {
+          clienteId: ventaAEditar.clienteId || '',
+          fecha: ventaAEditar.fecha || hoy,
+          estadoCobranza: ventaAEditar.estadoPago,
+          metodoPago: ventaAEditar.metodoPago || 'Efectivo',
+          items: ventaAEditar.items.map((it) => ({
+            productoId: it.productoId,
+            cantidad: it.cantidad,
+            precioUnitario: it.precioUnitario,
+            cantidadTexto: String(it.cantidad),
+            precioUnitarioTexto: String(it.precioUnitario),
+          })),
         }
       : {
           clienteId: '',
@@ -146,7 +170,25 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
       selectClienteRef.current?.focus();
     }, 50);
     return () => clearTimeout(timer);
-  }, [abierto, claveInicializada, claveBorrador, leerBorrador, marcarBorradorRestaurado, productos]);
+  }, [
+    abierto,
+    ventaAEditar,
+    claveInicializada,
+    claveBorrador,
+    leerBorrador,
+    marcarBorradorRestaurado,
+    productos,
+  ]);
+
+  // Auto-seleccionar cliente recién creado desde el acceso rápido "+ Nuevo cliente"
+  useEffect(() => {
+    if (!abierto || !clienteRecienCreadoId) return;
+    if (clienteCreadoAplicadoRef.current === clienteRecienCreadoId) return;
+    if (clientes.some((c) => c.id === clienteRecienCreadoId)) {
+      clienteCreadoAplicadoRef.current = clienteRecienCreadoId;
+      setClienteId(clienteRecienCreadoId);
+    }
+  }, [abierto, clienteRecienCreadoId, clientes]);
 
   // Sincronizar selector de producto cuando llegan productos sin alterar el resto del formulario
   useEffect(() => {
@@ -200,13 +242,27 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
   const handleDescartarBorrador = () => {
     limpiarBorrador();
     const hoy = obtenerFechaHoyLocal();
-    const defaults: BorradorNuevaVenta = {
-      clienteId: '',
-      fecha: hoy,
-      estadoCobranza: 'Cobrado',
-      metodoPago: 'Efectivo',
-      items: [],
-    };
+    const defaults: BorradorNuevaVenta = ventaAEditar
+      ? {
+          clienteId: ventaAEditar.clienteId || '',
+          fecha: ventaAEditar.fecha || hoy,
+          estadoCobranza: ventaAEditar.estadoPago,
+          metodoPago: ventaAEditar.metodoPago || 'Efectivo',
+          items: ventaAEditar.items.map((it) => ({
+            productoId: it.productoId,
+            cantidad: it.cantidad,
+            precioUnitario: it.precioUnitario,
+            cantidadTexto: String(it.cantidad),
+            precioUnitarioTexto: String(it.precioUnitario),
+          })),
+        }
+      : {
+          clienteId: '',
+          fecha: hoy,
+          estadoCobranza: 'Cobrado',
+          metodoPago: 'Efectivo',
+          items: [],
+        };
     setClienteId(defaults.clienteId);
     setFecha(defaults.fecha);
     setEstadoCobranza(defaults.estadoCobranza);
@@ -224,10 +280,28 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
     return new Map<string, Producto>(productos.map((p) => [p.id, p]));
   }, [productos]);
 
+  // Al editar una venta, devolvemos virtualmente sus cantidades previas al freezer para verificar disponibilidad real
+  const productosConStockAjustado = useMemo(() => {
+    if (!ventaAEditar) return productos;
+    const previasPorProducto = new Map<string, number>();
+    for (const it of ventaAEditar.items) {
+      previasPorProducto.set(
+        it.productoId,
+        (previasPorProducto.get(it.productoId) ?? 0) + Number(it.cantidad || 0)
+      );
+    }
+    return productos.map((p) => {
+      const previa = previasPorProducto.get(p.id) ?? 0;
+      return previa > 0
+        ? { ...p, stockActual: Math.round((p.stockActual + previa) * 10000) / 10000 }
+        : p;
+    });
+  }, [productos, ventaAEditar]);
+
   // Verificación de disponibilidad de stock en el freezer
   const disponibilidadStock = useMemo(() => {
-    return verificarDisponibilidadStock(items, productos);
-  }, [items, productos]);
+    return verificarDisponibilidadStock(items, productosConStockAjustado);
+  }, [items, productosConStockAjustado]);
 
   const hayStockInsuficiente = useMemo(() => {
     return disponibilidadStock.some((d) => !d.suficiente);
@@ -365,6 +439,19 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
       return;
     }
 
+    if (esVentaSaldadaCtaCte && ventaAEditar) {
+      if (
+        totalVenta !== ventaAEditar.total ||
+        estadoCobranza !== ventaAEditar.estadoPago ||
+        (clienteId || null) !== (ventaAEditar.clienteId || null)
+      ) {
+        setErrorValidacion(
+          'Esta venta ya fue saldada desde Cuenta Corriente. No podés modificar el cliente, estado de cobro ni el total sin anular o editar el cobro primero.'
+        );
+        return;
+      }
+    }
+
     if (hayStockInsuficiente && !confirmarStockInsuficiente) {
       setErrorValidacion(
         'Hay productos con stock insuficiente en el freezer. Marcá la casilla de confirmación si deseás registrarla igual.'
@@ -434,9 +521,13 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
             </div>
             <div>
               <h2 id="titulo-modal-venta" className="font-titular font-bold text-stone-900 text-lg sm:text-xl">
-                Nueva Venta de Mostrador
+                {ventaAEditar ? 'Editar Venta de Mostrador' : 'Nueva Venta de Mostrador'}
               </h2>
-              <p className="text-xs text-stone-500">Salida de congelados y cobro al cliente</p>
+              <p className="text-xs text-stone-500">
+                {ventaAEditar
+                  ? 'Actualizá fecha, método de pago o detalle del pedido'
+                  : 'Salida de congelados y cobro al cliente'}
+              </p>
             </div>
           </div>
 
@@ -475,6 +566,18 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
             </div>
           )}
 
+          {esVentaSaldadaCtaCte && (
+            <div
+              role="status"
+              className="p-3 bg-amber-50 border border-amber-300/80 rounded-xl text-xs text-amber-950 space-y-0.5"
+            >
+              <p className="font-bold">Venta saldada desde Cuenta Corriente</p>
+              <p className="text-[11px] text-amber-900">
+                Solo podés editar la fecha, el método de pago o ítems sin alterar el importe total ni el cliente. Para cambiar el total o reabrirla, anulá o editá el cobro primero.
+              </p>
+            </div>
+          )}
+
           {errorValidacion && (
             <div
               role="alert"
@@ -495,7 +598,7 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                   <button
                     type="button"
                     onClick={onAbrirNuevoCliente}
-                    disabled={guardando}
+                    disabled={guardando || esVentaSaldadaCtaCte}
                     className="text-[11px] text-marca-canela font-semibold hover:underline active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed rounded px-1"
                   >
                     + Nuevo cliente
@@ -507,7 +610,7 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                 ref={selectClienteRef}
                 value={clienteId}
                 onChange={(e) => setClienteId(e.target.value)}
-                disabled={guardando}
+                disabled={guardando || esVentaSaldadaCtaCte}
                 className={estiloInput}
               >
                 <option value="">Cliente Mostrador (Ocasional)</option>
@@ -755,7 +858,7 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                 <button
                   type="button"
                   onClick={() => setEstadoCobranza('Cobrado')}
-                  disabled={guardando}
+                  disabled={guardando || esVentaSaldadaCtaCte}
                   className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-all min-h-[44px] flex items-center justify-center text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed ${
                     estadoCobranza === 'Cobrado'
                       ? 'bg-marca-lima text-stone-900 border-[#9eb754] shadow-sm hover:bg-[#b5ce65] active:bg-[#a7c258]'
@@ -767,7 +870,7 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                 <button
                   type="button"
                   onClick={() => setEstadoCobranza('Pendiente')}
-                  disabled={guardando}
+                  disabled={guardando || esVentaSaldadaCtaCte}
                   className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-all min-h-[44px] flex items-center justify-center text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed ${
                     estadoCobranza === 'Pendiente'
                       ? 'bg-marca-otono text-white border-marca-otono shadow-sm hover:bg-[#d35d24] active:bg-[#bf521d]'
@@ -779,7 +882,7 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
                 <button
                   type="button"
                   onClick={() => setEstadoCobranza('Regalo')}
-                  disabled={guardando}
+                  disabled={guardando || esVentaSaldadaCtaCte}
                   className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-all min-h-[44px] flex items-center justify-center text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed ${
                     estadoCobranza === 'Regalo'
                       ? 'bg-purple-600 text-white border-purple-600 shadow-sm hover:bg-purple-700 active:bg-purple-800'
@@ -894,7 +997,11 @@ export const ModalNuevaVenta: React.FC<ModalNuevaVentaProps> = ({
               tamano="mediano"
               disabled={guardando || items.length === 0}
             >
-              {guardando ? 'Registrando...' : 'Confirmar Venta'}
+              {guardando
+                ? 'Guardando...'
+                : ventaAEditar
+                ? 'Guardar Cambios'
+                : 'Confirmar Venta'}
             </Boton>
           </div>
         </form>

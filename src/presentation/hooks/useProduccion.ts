@@ -1,5 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
-import { LoteProduccion } from '../../domain/models/loteProduccion.ts';
+import {
+  LoteProduccion,
+  EditarLoteProduccionInput,
+} from '../../domain/models/loteProduccion.ts';
 import { RecetaIngredienteItem } from '../../domain/models/producto.ts';
 import {
   LoteProduccionRepositorio,
@@ -16,6 +19,7 @@ export interface UseProduccionResultado {
     input: NuevoLoteProduccionInput,
     ingredientes: RecetaIngredienteItem[]
   ) => Promise<LoteProduccion>;
+  editarLote: (id: string, input: EditarLoteProduccionInput) => Promise<LoteProduccion>;
   eliminarLote: (id: string) => Promise<void>;
 }
 
@@ -49,33 +53,40 @@ export function useProduccion(
       input: NuevoLoteProduccionInput,
       ingredientes: RecetaIngredienteItem[]
     ): Promise<LoteProduccion> => {
-      setError(null);
-      try {
-        const nuevoLote = await repositorio.registrarProduccion(input, ingredientes);
-        setLotes((previos) => [nuevoLote, ...previos]);
-        return nuevoLote;
-      } catch (err) {
-        const mensaje =
-          err instanceof Error ? err.message : 'Error al registrar lote de producción.';
-        setError(mensaje);
-        throw err;
-      }
+      const nuevoLote = await repositorio.registrarProduccion(input, ingredientes);
+      setLotes((previos) =>
+        [nuevoLote, ...previos].sort(
+          (a, b) =>
+            b.fecha.localeCompare(a.fecha) ||
+            (b.fechaCreacion || '').localeCompare(a.fechaCreacion || '')
+        )
+      );
+      return nuevoLote;
+    },
+    [repositorio]
+  );
+
+  const editarLote = useCallback(
+    async (id: string, input: EditarLoteProduccionInput): Promise<LoteProduccion> => {
+      const loteActualizado = await repositorio.editarLote(id, input);
+      setLotes((previos) =>
+        previos
+          .map((item) => (item.id === id ? loteActualizado : item))
+          .sort(
+            (a, b) =>
+              b.fecha.localeCompare(a.fecha) ||
+              (b.fechaCreacion || '').localeCompare(a.fechaCreacion || '')
+          )
+      );
+      return loteActualizado;
     },
     [repositorio]
   );
 
   const eliminarLote = useCallback(
     async (id: string): Promise<void> => {
-      setError(null);
-      try {
-        await repositorio.eliminarLote(id);
-        setLotes((previos) => previos.filter((item) => item.id !== id));
-      } catch (err) {
-        const mensaje =
-          err instanceof Error ? err.message : 'Error al eliminar lote de producción.';
-        setError(mensaje);
-        throw err;
-      }
+      await repositorio.eliminarLote(id);
+      setLotes((previos) => previos.filter((item) => item.id !== id));
     },
     [repositorio]
   );
@@ -90,6 +101,7 @@ export function useProduccion(
     error,
     recargar,
     registrarProduccion,
+    editarLote,
     eliminarLote,
   };
 }
