@@ -332,7 +332,10 @@ describe('Estabilidad de Modales ante re-renders, errores y UX de carga', () => 
       );
 
       expect(screen.getByText('Editar Venta de Mostrador')).toBeInTheDocument();
-      expect(screen.getByLabelText('Cliente')).toHaveValue('cli-1');
+      expect(screen.getByLabelText('Cliente')).toHaveTextContent('María González');
+      expect(screen.getByLabelText('Plato del Freezer')).toHaveTextContent(
+        'Sorrentinos de Jamón y Queso'
+      );
       expect(screen.getByLabelText('Fecha *')).toHaveValue('2026-11-28');
       expect(
         screen.getByLabelText('Cantidad para Sorrentinos de Jamón y Queso')
