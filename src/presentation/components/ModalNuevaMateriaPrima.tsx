@@ -226,15 +226,15 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
   };
 
   const estilosInput =
-    'w-full px-3.5 py-2.5 text-sm rounded-xl bg-white text-stone-900 border border-stone-300 ' +
-    'placeholder-stone-400 transition-all duration-150 ' +
-    'hover:border-marca-canela active:border-marca-canela ' +
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela ' +
-    'disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed';
+    'w-full px-3.5 py-2.5 text-sm rounded-xl bg-white dark:bg-[#1A1715] text-stone-900 dark:text-[#F5F2E4] border border-stone-300 dark:border-[#4A413B] ' +
+    'placeholder-stone-400 dark:placeholder-stone-500 transition-colors duration-150 ' +
+    'hover:border-stone-400 dark:hover:border-[#63574F] active:border-marca-canela dark:active:border-marca-canelaClaro ' +
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro focus-visible:border-marca-canela dark:focus-visible:border-marca-canelaClaro ' +
+    'disabled:opacity-50 disabled:bg-stone-100 dark:disabled:bg-[#151210] disabled:text-stone-400 dark:disabled:text-stone-600 disabled:border-stone-200 dark:disabled:border-[#2E2824] disabled:cursor-not-allowed';
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in"
+      className="fixed inset-0 z-50 bg-stone-900/60 dark:bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-titulo"
@@ -243,46 +243,24 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
       }}
     >
       <div
-        className="relative bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-marca-canela/25 overflow-hidden w-full sm:max-w-md max-h-[90vh] flex flex-col"
+        className="relative bg-white dark:bg-[#24201D] rounded-2xl shadow-2xl border border-stone-300 dark:border-[#3A332E] overflow-hidden w-full sm:max-w-md max-h-[90vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Franja superior con acento en gradiente de marca */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-marca-tomate via-marca-canela to-marca-otono shrink-0" />
+        <div className="h-1 w-full bg-gradient-to-r from-marca-tomate via-marca-canela to-marca-otono shrink-0" />
 
         {/* Cabecera del modal */}
-        <div className="px-5 py-4 border-b border-stone-200/80 flex items-center justify-between bg-stone-50/80 shrink-0 relative">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-marca-canela/10 border border-marca-canela/20 flex items-center justify-center text-marca-canela shrink-0">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-              </svg>
-            </div>
-            <div>
-              <h2 id="modal-titulo" className="font-titular font-bold text-stone-900 text-lg sm:text-xl">
-                {esEdicion ? 'Editar Materia Prima' : 'Nueva Materia Prima'}
-              </h2>
-              <p className="text-xs text-stone-500">
-                {esEdicion
-                  ? 'Modificá el costo unitario o realizá ajustes en el stock'
-                  : 'Registrá un ingrediente para costear recetas y controlar stock'}
-              </p>
-            </div>
-          </div>
-
-          {/* Detalle decorativo sutil de marca */}
-          <img
-            src="/personajes/Recurso 7.svg"
-            alt=""
-            aria-hidden="true"
-            className="absolute right-14 top-3 w-8 h-8 opacity-15 pointer-events-none select-none hidden sm:block"
-          />
+        <div className="px-5 py-3.5 border-b border-stone-200 dark:border-[#3A332E] flex items-center justify-between gap-3 bg-stone-50 dark:bg-[#1E1A17] shrink-0">
+          <h2 id="modal-titulo" className="font-titular font-bold text-stone-900 dark:text-[#F5F2E4] text-lg sm:text-xl leading-tight">
+            {esEdicion ? 'Editar insumo' : 'Nuevo insumo'}
+          </h2>
 
           <button
             type="button"
             onClick={handleCerrarYLimpiar}
             disabled={guardando}
             aria-label="Cerrar modal"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 active:bg-stone-200 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:pointer-events-none"
+            className="min-h-[40px] min-w-[40px] shrink-0 flex items-center justify-center rounded-xl text-stone-600 dark:text-[#B8AFA6] hover:text-stone-900 dark:hover:text-[#F5F2E4] hover:bg-stone-200/70 dark:hover:bg-[#2F2A26] active:bg-stone-300/70 dark:active:bg-[#3A332E] active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:pointer-events-none"
           >
             <span className="text-xl leading-none font-bold" aria-hidden="true">&times;</span>
           </button>
@@ -291,13 +269,13 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
           {borradorRestaurado && (
-            <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-50 border border-amber-300/80 rounded-lg text-xs text-amber-900">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 rounded-xl text-xs text-amber-900 dark:text-amber-200">
               <span className="font-medium">Borrador restaurado</span>
               <button
                 type="button"
                 onClick={handleDescartarBorrador}
                 disabled={guardando}
-                className="px-2 py-0.5 rounded font-semibold text-marca-tomate bg-white border border-marca-tomate/30 hover:bg-red-50 active:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="px-2.5 py-1 rounded-lg font-semibold text-marca-tomate dark:text-marca-tomateClaro bg-white dark:bg-[#24201D] border border-marca-tomate/30 dark:border-marca-tomateClaro/40 hover:bg-red-50 dark:hover:bg-red-950/40 active:bg-red-100 dark:active:bg-red-950/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 Descartar
               </button>
@@ -307,15 +285,15 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
           {errorValidacion && (
             <div
               role="alert"
-              className="p-3 bg-red-50 border border-marca-tomate/40 rounded-xl text-xs text-marca-tomate font-medium"
+              className="p-3 bg-red-50 dark:bg-red-950/40 border border-marca-tomate/40 dark:border-marca-tomateClaro/40 rounded-xl text-xs text-marca-tomate dark:text-red-200 font-medium"
             >
               {errorValidacion}
             </div>
           )}
 
           <div>
-            <label htmlFor="input-nombre" className="block text-xs font-semibold text-stone-800 mb-1">
-              Nombre del Insumo <span className="text-marca-tomate">*</span>
+            <label htmlFor="input-nombre" className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1">
+              Nombre del Insumo <span className="text-marca-tomate dark:text-marca-tomateClaro">*</span>
             </label>
             <input
               ref={primerInputRef}
@@ -331,8 +309,8 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="input-unidad" className="block text-xs font-semibold text-stone-800 mb-1">
+            <div className="min-w-0">
+              <label htmlFor="input-unidad" className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1">
                 Unidad de Medida
               </label>
               <select
@@ -350,9 +328,9 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
               </select>
             </div>
 
-            <div>
-              <label htmlFor="input-costo" className="block text-xs font-semibold text-stone-800 mb-1">
-                Costo por {unidadMedida} ($) <span className="text-marca-tomate">*</span>
+            <div className="min-w-0">
+              <label htmlFor="input-costo" className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1">
+                Costo por {unidadMedida} ($) <span className="text-marca-tomate dark:text-marca-tomateClaro">*</span>
               </label>
               <input
                 id="input-costo"
@@ -370,8 +348,8 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="input-stock-actual" className="block text-xs font-semibold text-stone-800 mb-1">
+            <div className="min-w-0">
+              <label htmlFor="input-stock-actual" className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1">
                 {esEdicion ? 'Stock Actual' : 'Stock Inicial'} ({unidadMedida})
               </label>
               <input
@@ -387,8 +365,8 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
               />
             </div>
 
-            <div>
-              <label htmlFor="input-stock-minimo" className="block text-xs font-semibold text-stone-800 mb-1">
+            <div className="min-w-0">
+              <label htmlFor="input-stock-minimo" className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1">
                 Alerta Mínima ({unidadMedida})
               </label>
               <input
@@ -405,12 +383,12 @@ export const ModalNuevaMateriaPrima: React.FC<ModalNuevaMateriaPrimaProps> = ({
             </div>
           </div>
 
-          <p className="text-[11px] text-stone-500 pt-1">
-            * Se mostrará la alerta <span className="font-semibold text-marca-tomate">REPONER</span> cuando el stock sea menor o igual al mínimo.
+          <p className="text-[11px] text-stone-600 dark:text-[#B8AFA6] pt-1">
+            * Se mostrará la alerta <span className="font-semibold text-marca-tomate dark:text-marca-tomateClaro">REPONER</span> cuando el stock sea menor o igual al mínimo.
           </p>
 
           {/* Acciones */}
-          <div className="pt-3 border-t border-stone-200/80 flex items-center justify-end gap-2.5">
+          <div className="pt-3 border-t border-stone-200 dark:border-[#3A332E] flex items-center justify-end gap-2.5">
             <Boton
               type="button"
               variante="cancelar"
