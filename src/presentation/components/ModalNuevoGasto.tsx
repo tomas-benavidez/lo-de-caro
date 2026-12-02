@@ -6,6 +6,8 @@ import {
   MetodoPagoGasto,
 } from '../../domain/models/gasto.ts';
 import { calcularNuevoCostoUnitario } from '../../domain/services/gastoServicio.ts';
+import { obtenerFechaHoyLocal } from '../../domain/utils/fechas.ts';
+import { useBorradorFormulario } from '../hooks/useBorradorFormulario.ts';
 import { Boton } from './Boton.tsx';
 
 export interface ModalNuevoGastoProps {
@@ -16,6 +18,18 @@ export interface ModalNuevoGastoProps {
     gasto: NuevoGastoInput,
     materiaPrimaSeleccionada?: MateriaPrima
   ) => Promise<void>;
+}
+
+interface BorradorNuevoGasto {
+  concepto: string;
+  categoria: CategoriaGasto;
+  monto: string;
+  fecha: string;
+  metodoPago: MetodoPagoGasto;
+  vincularMateriaPrima: boolean;
+  materiaPrimaId: string;
+  cantidadComprada: string;
+  actualizarCostoUnitario: boolean;
 }
 
 const CATEGORIAS: { id: CategoriaGasto; label: string; desc: string }[] = [
@@ -46,37 +60,162 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
 
   const [guardando, setGuardando] = useState<boolean>(false);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
+  const [claveInicializada, setClaveInicializada] = useState<string | null>(null);
 
   const primerInputRef = useRef<HTMLInputElement>(null);
+  const onCerrarRef = useRef(onCerrar);
+  const snapshotInicialRef = useRef<string>('');
 
-  // Inicializar formulario al abrir
+  const claveBorrador = 'nuevo_gasto';
+  const {
+    borradorRestaurado,
+    leerBorrador,
+    guardarBorrador,
+    limpiarBorrador,
+    marcarBorradorRestaurado,
+  } = useBorradorFormulario<BorradorNuevoGasto>(claveBorrador);
+
   useEffect(() => {
-    if (abierto) {
-      setCategoria('Materia Prima');
-      const mpInicial = materiasPrimas.length > 0 ? materiasPrimas[0] : null;
-      setMateriaPrimaId(mpInicial ? mpInicial.id : '');
-      setConcepto(mpInicial ? `Compra ${mpInicial.nombre}` : '');
-      setMonto('');
-      const hoy = new Date().toISOString().split('T')[0];
-      setFecha(hoy);
-      setMetodoPago('Efectivo');
-      setVincularMateriaPrima(true);
-      setCantidadComprada('');
-      setActualizarCostoUnitario(true);
-      setErrorValidacion(null);
-      setGuardando(false);
+    onCerrarRef.current = onCerrar;
+  }, [onCerrar]);
 
-      setTimeout(() => primerInputRef.current?.focus(), 60);
+  const handleCerrarYLimpiar = () => {
+    if (guardando) return;
+    limpiarBorrador();
+    onCerrarRef.current();
+  };
 
-      const manejarKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape' && !guardando) {
-          onCerrar();
-        }
-      };
-      window.addEventListener('keydown', manejarKeyDown);
-      return () => window.removeEventListener('keydown', manejarKeyDown);
+  const handleCerrarYLimpiarRef = useRef(handleCerrarYLimpiar);
+  useEffect(() => {
+    handleCerrarYLimpiarRef.current = handleCerrarYLimpiar;
+  });
+
+  // Inicializar formulario únicamente en transición abierto: false -> true
+  useEffect(() => {
+    if (!abierto) {
+      setClaveInicializada(null);
+      marcarBorradorRestaurado(false);
+      return;
     }
-  }, [abierto, materiasPrimas, guardando, onCerrar]);
+
+    if (claveInicializada === claveBorrador) return;
+
+    const borrador = leerBorrador();
+    const mpInicial = materiasPrimas.length > 0 ? materiasPrimas[0] : null;
+    const iniciales: BorradorNuevoGasto = borrador ?? {
+      concepto: mpInicial ? `Compra ${mpInicial.nombre}` : '',
+      categoria: 'Materia Prima',
+      monto: '',
+      fecha: obtenerFechaHoyLocal(),
+      metodoPago: 'Efectivo',
+      vincularMateriaPrima: true,
+      materiaPrimaId: mpInicial ? mpInicial.id : '',
+      cantidadComprada: '',
+      actualizarCostoUnitario: true,
+    };
+
+    setCategoria(iniciales.categoria);
+    setMateriaPrimaId(iniciales.materiaPrimaId);
+    setConcepto(iniciales.concepto);
+    setMonto(iniciales.monto);
+    setFecha(iniciales.fecha || obtenerFechaHoyLocal());
+    setMetodoPago(iniciales.metodoPago);
+    setVincularMateriaPrima(iniciales.vincularMateriaPrima);
+    setCantidadComprada(iniciales.cantidadComprada);
+    setActualizarCostoUnitario(iniciales.actualizarCostoUnitario);
+    setErrorValidacion(null);
+    setGuardando(false);
+    marcarBorradorRestaurado(Boolean(borrador));
+    snapshotInicialRef.current = JSON.stringify(iniciales);
+    setClaveInicializada(claveBorrador);
+
+    const timer = setTimeout(() => primerInputRef.current?.focus(), 60);
+    return () => clearTimeout(timer);
+  }, [abierto, claveInicializada, claveBorrador, leerBorrador, marcarBorradorRestaurado, materiasPrimas]);
+
+  // Completar materiaPrimaId inicial si las materias primas llegan tras abrir sin borrador
+  useEffect(() => {
+    if (!abierto || claveInicializada !== claveBorrador) return;
+    if (!materiaPrimaId && materiasPrimas.length > 0) {
+      const mpInicial = materiasPrimas[0];
+      setMateriaPrimaId(mpInicial.id);
+      if (!concepto) {
+        setConcepto(`Compra ${mpInicial.nombre}`);
+      }
+    }
+  }, [abierto, claveInicializada, claveBorrador, materiaPrimaId, materiasPrimas, concepto]);
+
+  // Persistir borrador mientras el usuario edita
+  useEffect(() => {
+    if (!abierto || claveInicializada !== claveBorrador) return;
+    const actual: BorradorNuevoGasto = {
+      concepto,
+      categoria,
+      monto,
+      fecha,
+      metodoPago,
+      vincularMateriaPrima,
+      materiaPrimaId,
+      cantidadComprada,
+      actualizarCostoUnitario,
+    };
+    if (JSON.stringify(actual) === snapshotInicialRef.current) return;
+    guardarBorrador(actual);
+  }, [
+    abierto,
+    claveInicializada,
+    claveBorrador,
+    concepto,
+    categoria,
+    monto,
+    fecha,
+    metodoPago,
+    vincularMateriaPrima,
+    materiaPrimaId,
+    cantidadComprada,
+    actualizarCostoUnitario,
+    guardarBorrador,
+  ]);
+
+  // Soporte separado para tecla Escape
+  useEffect(() => {
+    if (!abierto) return;
+    const manejarKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !guardando) {
+        handleCerrarYLimpiarRef.current();
+      }
+    };
+    window.addEventListener('keydown', manejarKeyDown);
+    return () => window.removeEventListener('keydown', manejarKeyDown);
+  }, [abierto, guardando]);
+
+  const handleDescartarBorrador = () => {
+    limpiarBorrador();
+    const mpInicial = materiasPrimas.length > 0 ? materiasPrimas[0] : null;
+    const defaults: BorradorNuevoGasto = {
+      concepto: mpInicial ? `Compra ${mpInicial.nombre}` : '',
+      categoria: 'Materia Prima',
+      monto: '',
+      fecha: obtenerFechaHoyLocal(),
+      metodoPago: 'Efectivo',
+      vincularMateriaPrima: true,
+      materiaPrimaId: mpInicial ? mpInicial.id : '',
+      cantidadComprada: '',
+      actualizarCostoUnitario: true,
+    };
+    setCategoria(defaults.categoria);
+    setMateriaPrimaId(defaults.materiaPrimaId);
+    setConcepto(defaults.concepto);
+    setMonto(defaults.monto);
+    setFecha(defaults.fecha);
+    setMetodoPago(defaults.metodoPago);
+    setVincularMateriaPrima(defaults.vincularMateriaPrima);
+    setCantidadComprada(defaults.cantidadComprada);
+    setActualizarCostoUnitario(defaults.actualizarCostoUnitario);
+    setErrorValidacion(null);
+    snapshotInicialRef.current = JSON.stringify(defaults);
+    primerInputRef.current?.focus();
+  };
 
   // Materia prima seleccionada
   const materiaPrimaSeleccionada = useMemo(() => {
@@ -160,7 +299,7 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
       concepto: conceptoLimpio,
       categoria,
       monto: montoNum,
-      fecha: fecha || new Date().toISOString().split('T')[0],
+      fecha: fecha || obtenerFechaHoyLocal(),
       metodoPago,
       compraMateriaPrima: datosCompraMateriaPrima,
     };
@@ -168,7 +307,8 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
     setGuardando(true);
     try {
       await onGuardar(nuevoGasto, materiaPrimaSeleccionada);
-      onCerrar();
+      limpiarBorrador();
+      onCerrarRef.current();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al registrar el gasto.';
       setErrorValidacion(msg);
@@ -184,7 +324,7 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
       aria-modal="true"
       aria-labelledby="titulo-modal-nuevo-gasto"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !guardando) onCerrar();
+        if (e.target === e.currentTarget && !guardando) handleCerrarYLimpiar();
       }}
     >
       <div
@@ -225,7 +365,7 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
 
           <button
             type="button"
-            onClick={onCerrar}
+            onClick={handleCerrarYLimpiar}
             disabled={guardando}
             aria-label="Cerrar modal"
             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 active:bg-stone-200 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:pointer-events-none"
@@ -236,6 +376,20 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
 
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
+          {borradorRestaurado && (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-50 border border-amber-300/80 rounded-lg text-xs text-amber-900">
+              <span className="font-medium">Borrador restaurado</span>
+              <button
+                type="button"
+                onClick={handleDescartarBorrador}
+                disabled={guardando}
+                className="px-2 py-0.5 rounded font-semibold text-marca-tomate bg-white border border-marca-tomate/30 hover:bg-red-50 active:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Descartar
+              </button>
+            </div>
+          )}
+
           {errorValidacion && (
             <div
               role="alert"
@@ -516,7 +670,7 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
               variante="cancelar"
               tamano="mediano"
               disabled={guardando}
-              onClick={onCerrar}
+              onClick={handleCerrarYLimpiar}
             >
               Cancelar
             </Boton>

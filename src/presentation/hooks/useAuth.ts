@@ -8,6 +8,7 @@ import {
   AuthRepositorio,
   authRepositorio as authRepoPorDefecto,
 } from '../../infrastructure/repositories/authRepositorio.ts';
+import { limpiarTodosLosBorradores } from './useBorradorFormulario.ts';
 
 export interface UseAuthResultado {
   usuario: Usuario | null;
@@ -16,6 +17,15 @@ export interface UseAuthResultado {
   iniciarSesion: (credenciales: CredencialesLogin) => Promise<void>;
   cerrarSesion: () => Promise<void>;
   limpiarError: () => void;
+}
+
+function conservarReferenciaSiIgual(
+  prev: Usuario | null,
+  next: Usuario | null
+): Usuario | null {
+  return prev && next && prev.id === next.id && prev.email === next.email
+    ? prev
+    : next;
 }
 
 /**
@@ -36,7 +46,7 @@ export function useAuth(
       .obtenerSesion()
       .then((sesionActiva) => {
         if (montado) {
-          setUsuario(sesionActiva);
+          setUsuario((prev) => conservarReferenciaSiIgual(prev, sesionActiva));
           setCargandoSesion(false);
         }
       })
@@ -50,7 +60,9 @@ export function useAuth(
     // 2. Escuchar cambios de autenticación en tiempo real (login, logout, token refresh)
     const desuscribir = authRepo.alCambiarEstadoAuth((usuarioActualizado) => {
       if (montado) {
-        setUsuario(usuarioActualizado);
+        setUsuario((prev) =>
+          conservarReferenciaSiIgual(prev, usuarioActualizado)
+        );
         setCargandoSesion(false);
       }
     });
@@ -99,7 +111,8 @@ export function useAuth(
           : 'Ocurrió un error al cerrar la sesión.';
       setErrorAuth(mensaje);
     } finally {
-      // Siempre garantizar que la sesión local quede eliminada
+      // Siempre garantizar que la sesión local y borradores queden eliminados
+      limpiarTodosLosBorradores();
       setUsuario(null);
     }
   }, [authRepo]);

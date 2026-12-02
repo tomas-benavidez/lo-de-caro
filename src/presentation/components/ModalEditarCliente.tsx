@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Cliente, NuevoClienteInput } from '../../domain/models/cliente.ts';
+import { useBorradorFormulario } from '../hooks/useBorradorFormulario.ts';
 import { Boton } from './Boton.tsx';
 
 export interface ModalEditarClienteProps {
@@ -7,6 +8,11 @@ export interface ModalEditarClienteProps {
   cliente: Cliente | null;
   onCerrar: () => void;
   onGuardar: (id: string, input: NuevoClienteInput) => Promise<Cliente>;
+}
+
+interface BorradorEditarCliente {
+  nombreApellido: string;
+  telefono: string;
 }
 
 export const ModalEditarCliente: React.FC<ModalEditarClienteProps> = ({
@@ -19,30 +25,97 @@ export const ModalEditarCliente: React.FC<ModalEditarClienteProps> = ({
   const [telefono, setTelefono] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
+  const [claveInicializada, setClaveInicializada] = useState<string | null>(null);
 
   const inputNombreRef = useRef<HTMLInputElement>(null);
+  const onCerrarRef = useRef(onCerrar);
+  const snapshotInicialRef = useRef<string>('');
+
+  const clienteId = cliente?.id ?? null;
+  const claveBorrador = `editar_cliente_${clienteId || 'sin_id'}`;
+  const {
+    borradorRestaurado,
+    leerBorrador,
+    guardarBorrador,
+    limpiarBorrador,
+    marcarBorradorRestaurado,
+  } = useBorradorFormulario<BorradorEditarCliente>(claveBorrador);
 
   useEffect(() => {
-    if (abierto && cliente) {
-      setNombreApellido(cliente.nombreApellido || '');
-      setTelefono(cliente.telefono || '');
-      setErrorValidacion(null);
-      setTimeout(() => {
-        inputNombreRef.current?.focus();
-      }, 50);
+    onCerrarRef.current = onCerrar;
+  }, [onCerrar]);
+
+  const handleCerrarYLimpiar = () => {
+    if (guardando) return;
+    limpiarBorrador();
+    onCerrarRef.current();
+  };
+
+  const handleCerrarYLimpiarRef = useRef(handleCerrarYLimpiar);
+  useEffect(() => {
+    handleCerrarYLimpiarRef.current = handleCerrarYLimpiar;
+  });
+
+  useEffect(() => {
+    if (!abierto || !cliente) {
+      setClaveInicializada(null);
+      marcarBorradorRestaurado(false);
+      return;
     }
-  }, [abierto, cliente]);
+
+    if (claveInicializada === claveBorrador) return;
+
+    const borrador = leerBorrador();
+    const iniciales: BorradorEditarCliente = borrador ?? {
+      nombreApellido: cliente.nombreApellido || '',
+      telefono: cliente.telefono || '',
+    };
+
+    setNombreApellido(iniciales.nombreApellido || '');
+    setTelefono(iniciales.telefono || '');
+    setErrorValidacion(null);
+    marcarBorradorRestaurado(Boolean(borrador));
+    snapshotInicialRef.current = JSON.stringify(iniciales);
+    setClaveInicializada(claveBorrador);
+
+    const timer = setTimeout(() => {
+      inputNombreRef.current?.focus();
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [abierto, clienteId, claveInicializada, claveBorrador, leerBorrador, marcarBorradorRestaurado, cliente]);
 
   useEffect(() => {
+    if (!abierto || !cliente || claveInicializada !== claveBorrador) return;
+    const actual: BorradorEditarCliente = { nombreApellido, telefono };
+    if (JSON.stringify(actual) === snapshotInicialRef.current) return;
+    guardarBorrador(actual);
+  }, [abierto, cliente, claveInicializada, claveBorrador, nombreApellido, telefono, guardarBorrador]);
+
+  useEffect(() => {
+    if (!abierto) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && abierto && !guardando) {
+      if (e.key === 'Escape' && !guardando) {
         e.stopImmediatePropagation();
-        onCerrar();
+        handleCerrarYLimpiarRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [abierto, guardando, onCerrar]);
+  }, [abierto, guardando]);
+
+  const handleDescartarBorrador = () => {
+    if (!cliente) return;
+    limpiarBorrador();
+    const defaults: BorradorEditarCliente = {
+      nombreApellido: cliente.nombreApellido || '',
+      telefono: cliente.telefono || '',
+    };
+    setNombreApellido(defaults.nombreApellido);
+    setTelefono(defaults.telefono);
+    setErrorValidacion(null);
+    snapshotInicialRef.current = JSON.stringify(defaults);
+    inputNombreRef.current?.focus();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,7 +134,8 @@ export const ModalEditarCliente: React.FC<ModalEditarClienteProps> = ({
         nombreApellido: limpio,
         telefono: telefono.trim() || undefined,
       });
-      onCerrar();
+      limpiarBorrador();
+      onCerrarRef.current();
     } catch (err) {
       const mensaje = err instanceof Error ? err.message : 'Error al actualizar cliente.';
       setErrorValidacion(mensaje);
@@ -86,7 +160,7 @@ export const ModalEditarCliente: React.FC<ModalEditarClienteProps> = ({
       aria-modal="true"
       aria-labelledby="titulo-modal-editar-cliente"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !guardando) onCerrar();
+        if (e.target === e.currentTarget && !guardando) handleCerrarYLimpiar();
       }}
     >
       <div
@@ -122,7 +196,7 @@ export const ModalEditarCliente: React.FC<ModalEditarClienteProps> = ({
 
           <button
             type="button"
-            onClick={onCerrar}
+            onClick={handleCerrarYLimpiar}
             disabled={guardando}
             aria-label="Cerrar modal de edición"
             className="min-h-[40px] min-w-[40px] flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 active:bg-stone-200 active:scale-95 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:pointer-events-none"
@@ -133,6 +207,20 @@ export const ModalEditarCliente: React.FC<ModalEditarClienteProps> = ({
 
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
+          {borradorRestaurado && (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-50 border border-amber-300/80 rounded-lg text-xs text-amber-900">
+              <span className="font-medium">Borrador restaurado</span>
+              <button
+                type="button"
+                onClick={handleDescartarBorrador}
+                disabled={guardando}
+                className="px-2 py-0.5 rounded font-semibold text-marca-tomate bg-white border border-marca-tomate/30 hover:bg-red-50 active:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Descartar
+              </button>
+            </div>
+          )}
+
           {errorValidacion && (
             <div
               role="alert"
@@ -196,7 +284,7 @@ export const ModalEditarCliente: React.FC<ModalEditarClienteProps> = ({
               type="button"
               variante="cancelar"
               tamano="mediano"
-              onClick={onCerrar}
+              onClick={handleCerrarYLimpiar}
               disabled={guardando}
             >
               Cancelar
