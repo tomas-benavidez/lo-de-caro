@@ -15,6 +15,7 @@ import { useProductosRecetas } from '../hooks/useProductosRecetas.ts';
 import { useProduccion } from '../hooks/useProduccion.ts';
 import { useVentasCobranzas } from '../hooks/useVentasCobranzas.ts';
 import { limpiarTodosLosBorradores } from '../hooks/useBorradorFormulario.ts';
+import { useTema } from '../hooks/useTema.ts';
 import { ListaMateriasPrimas } from './ListaMateriasPrimas.tsx';
 import { ListaRecetas } from './ListaRecetas.tsx';
 import { ListaProduccion } from './ListaProduccion.tsx';
@@ -131,7 +132,7 @@ interface ModuloNavegacion {
 const MODULOS: ModuloNavegacion[] = [
   {
     id: 'materiasPrimas',
-    labelDesktop: 'Materias Primas',
+    labelDesktop: 'Insumos',
     labelMobile: 'Insumos',
     icono: (activo) => (
       <svg
@@ -293,6 +294,7 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
   usuario,
   onCerrarSesion,
 }) => {
+  const { esOscuro, alternarTema } = useTema();
   const estadoInicialUi = useMemo(() => leerEstadoUiPersistido(), []);
 
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
@@ -1145,7 +1147,7 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
   const fondosActuales = obtenerFondosPestana(pestana);
 
   return (
-    <div className="min-h-screen flex flex-col bg-marca-beige text-stone-800 relative selection:bg-marca-tomate selection:text-white">
+    <div className="min-h-screen flex flex-col bg-[#F3EFE0] dark:bg-[#181513] text-stone-900 dark:text-[#F5F2E4] relative selection:bg-marca-tomate selection:text-white">
       {/* Fondos dinámicos fijos según solapa activa */}
       <div
         className="fixed inset-0 pointer-events-none z-0 bg-cover bg-center bg-fixed transition-all duration-500 block lg:hidden"
@@ -1159,36 +1161,31 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
       />
       {/* Capa de contraste mandatoria para legibilidad total de datos */}
       <div
-        className="fixed inset-0 pointer-events-none z-0 bg-marca-beige/40 backdrop-blur-[1px]"
+        className="fixed inset-0 pointer-events-none z-0 bg-[#F3EFE0]/88 dark:bg-[#181513]/88 backdrop-blur-[1px]"
         aria-hidden="true"
       />
 
       {/* Encabezado Principal Responsivo (Desktop y Mobile) */}
-      <header className="bg-white/90 backdrop-blur-md border-b border-stone-200/80 sticky top-0 z-30 px-3 sm:px-6 py-2.5 lg:py-3 transition-colors shadow-sm">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
+      <header className="bg-white/95 dark:bg-[#24201D]/95 backdrop-blur-md border-b border-stone-300/90 dark:border-[#3A332E] sticky top-0 z-30 px-3 sm:px-6 py-2.5 lg:py-3 transition-colors shadow-[0_1px_3px_rgba(28,25,23,0.08)] dark:shadow-none">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
           {/* Logo e Identidad Visual */}
-          <div className="flex items-center space-x-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <img
-              src="/logos/png rojo.svg"
+              src={esOscuro ? '/logos/png beige.svg' : '/logos/png rojo.svg'}
               alt="Logo Lo de Caro"
-              className="h-9 sm:h-10 w-auto object-contain"
+              className="h-8 sm:h-9 w-auto object-contain"
               onError={(e) => {
                 (e.target as HTMLElement).style.display = 'none';
               }}
             />
-            <div>
-              <h1 className="text-base sm:text-lg lg:text-xl font-bold font-titular text-marca-tomate leading-tight tracking-tight">
-                Lo de Caro
-              </h1>
-              <p className="text-[11px] sm:text-xs text-stone-500 font-medium">
-                Obrador &amp; Cocina Casera
-              </p>
-            </div>
+            <h1 className="sm:hidden md:block text-base sm:text-lg font-bold font-titular text-marca-tomate dark:text-marca-tomateClaro leading-tight tracking-tight">
+              Lo de Caro
+            </h1>
           </div>
 
-          {/* Barra Horizontal de Pestañas (Desktop >= 1024px) */}
+          {/* Barra Horizontal de Pestañas (Desktop >= 640px) */}
           <nav
-            className="hidden lg:flex items-center space-x-1 bg-stone-100/90 p-1.5 rounded-xl border border-stone-200/60"
+            className="hidden sm:flex items-center gap-1 bg-stone-100 dark:bg-[#1A1715] p-1 rounded-xl border border-stone-300/80 dark:border-[#3A332E]"
             aria-label="Módulos del Obrador"
           >
             {MODULOS.map((item) => {
@@ -1199,45 +1196,76 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
                   onClick={() => setPestana(item.id)}
                   type="button"
                   aria-current={activa ? 'page' : undefined}
-                  className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap transition-all duration-150 flex items-center gap-2
-                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-2
+                  className={`px-2.5 lg:px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-all duration-150 flex items-center gap-1.5 cursor-pointer
+                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#24201D]
                     disabled:opacity-50 disabled:cursor-not-allowed
                     ${
                       activa
                         ? 'bg-marca-tomate text-white shadow-sm hover:bg-[#a82e20] active:bg-[#92261a]'
-                        : 'text-stone-600 hover:text-stone-900 hover:bg-white/80 active:bg-white'
+                        : 'text-stone-700 dark:text-[#D7CFC7] hover:text-stone-900 dark:hover:text-[#F5F2E4] hover:bg-white dark:hover:bg-[#24201D] active:bg-stone-200 dark:active:bg-[#2E2925]'
                     }`}
                 >
-                  {item.icono(activa)}
+                  <span className="hidden lg:inline-flex">{item.icono(activa)}</span>
                   <span>{item.labelDesktop}</span>
                 </button>
               );
             })}
           </nav>
 
-          {/* Avatar de Caro, Identificador y Cierre de Sesión */}
-          <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
-            <div className="flex items-center space-x-2">
-              <div className="relative">
-                <img
-                  src="/personajes/personaje_principal.png"
-                  alt="Caro"
-                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border-2 border-marca-canela/30 bg-marca-beige shadow-sm"
-                  onError={(e) => {
-                    (e.target as HTMLElement).style.display = 'none';
-                  }}
-                />
-                <span
-                  className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white"
-                  title="Sesión activa en el Obrador"
-                  aria-label="Estado: En línea"
-                />
-              </div>
+          {/* Tema, Avatar de Caro y Cierre de Sesión */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={alternarTema}
+              aria-label={esOscuro ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              title={esOscuro ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-all duration-150 cursor-pointer
+                bg-white dark:bg-[#1A1715]
+                border-stone-300 dark:border-[#4A413B]
+                text-stone-800 dark:text-[#F5F2E4]
+                hover:bg-stone-100 dark:hover:bg-[#2E2925] hover:border-stone-400 dark:hover:border-[#63574F]
+                active:scale-[0.98] active:bg-stone-200 dark:active:bg-[#3A332E]
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#24201D]
+                disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {esOscuro ? (
+                <svg className="w-4 h-4 text-marca-canelaClaro shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M12 3v1m0 16v1m8.66-10h-1M4.34 12h-1m15.07 6.07l-.7-.7M6.34 6.34l-.7-.7m12.02 0l-.7.7M6.34 17.66l-.7.7M12 8a4 4 0 100 8 4 4 0 000-8z"
+                  />
+                </svg>
+              ) : (
+                <svg className="w-4 h-4 text-marca-canela shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"
+                  />
+                </svg>
+              )}
+              <span className="hidden xl:inline">{esOscuro ? 'Claro' : 'Oscuro'}</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <img
+                src="/personajes/personaje_principal.png"
+                alt="Caro"
+                className="w-8 h-8 rounded-full object-cover border border-stone-300 dark:border-[#4A413B] bg-[#F3EFE0] dark:bg-[#1A1715]"
+                onError={(e) => {
+                  (e.target as HTMLElement).style.display = 'none';
+                }}
+              />
               <div className="hidden xl:block text-left">
-                <span className="block text-xs font-bold text-stone-800 leading-tight">Caro</span>
+                <span className="block text-xs font-bold text-stone-900 dark:text-[#F5F2E4] leading-tight">
+                  Caro
+                </span>
                 {usuario.email && (
                   <span
-                    className="block text-[11px] text-stone-500 truncate max-w-[140px]"
+                    className="block text-[11px] text-stone-600 dark:text-[#B8AFA6] truncate max-w-[140px]"
                     title={usuario.email}
                   >
                     {usuario.email}
@@ -1252,14 +1280,17 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
               type="button"
               aria-label="Cerrar sesión"
               title="Cerrar sesión"
-              className="inline-flex items-center px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg border border-stone-200 bg-white text-stone-700 transition-colors
-                hover:bg-stone-50 hover:text-stone-900 hover:border-stone-300
-                active:bg-stone-100
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-2
+              className="inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-all duration-150 cursor-pointer
+                bg-white dark:bg-[#1A1715]
+                border-stone-300 dark:border-[#4A413B]
+                text-stone-800 dark:text-[#F5F2E4]
+                hover:bg-stone-100 dark:hover:bg-[#2E2925] hover:border-stone-400 dark:hover:border-[#63574F]
+                active:scale-[0.98] active:bg-stone-200 dark:active:bg-[#3A332E]
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#24201D]
                 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <svg
-                className="w-4 h-4 sm:mr-1.5 text-stone-500"
+                className="w-4 h-4 lg:mr-1.5 text-stone-600 dark:text-[#B8AFA6] shrink-0"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -1272,7 +1303,7 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
                   d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
                 />
               </svg>
-              <span className="hidden sm:inline">
+              <span className="hidden lg:inline">
                 {cerrandoSesion ? 'Saliendo...' : 'Cerrar sesión'}
               </span>
             </button>
@@ -1281,7 +1312,7 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
       </header>
 
       {/* Área de Contenido Principal con padding inferior mobile para proteger la bottom bar */}
-      <main className="flex-1 max-w-2xl md:max-w-3xl lg:max-w-6xl w-full mx-auto p-4 pb-24 lg:pb-8 relative z-10">
+      <main className="flex-1 max-w-2xl md:max-w-3xl lg:max-w-6xl w-full mx-auto p-4 pb-24 sm:pb-8 relative z-10">
         {pestana === 'materiasPrimas' && (
           <ListaMateriasPrimas
             materiasPrimas={materiasPrimas}
@@ -1591,9 +1622,9 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
         onCancelar={handleCancelarEliminacionGasto}
       />
 
-      {/* Sticky Bottom Navigation Bar en Mobile (< 1024px) */}
+      {/* Sticky Bottom Navigation Bar en Mobile (< 640px) */}
       <nav
-        className="fixed bottom-0 left-0 w-full z-40 bg-white/95 backdrop-blur-md border-t border-stone-200/80 lg:hidden px-1 py-1"
+        className="fixed bottom-0 left-0 w-full z-40 bg-white dark:bg-[#24201D] border-t border-stone-300 dark:border-[#3A332E] sm:hidden px-1"
         style={{ paddingBottom: 'max(0.25rem, env(safe-area-inset-bottom))' }}
         aria-label="Navegación táctil del obrador"
       >
@@ -1607,22 +1638,22 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
                 type="button"
                 aria-current={activa ? 'page' : undefined}
                 aria-label={item.labelDesktop}
-                className={`min-h-[48px] py-1 px-0.5 flex flex-col items-center justify-center rounded-lg transition-colors
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-1
+                className={`relative min-h-[52px] py-1.5 px-0.5 flex flex-col items-center justify-center rounded-lg transition-colors cursor-pointer
+                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro focus-visible:ring-offset-1 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#24201D]
                   disabled:opacity-50 disabled:cursor-not-allowed
                   ${
                     activa
-                      ? 'text-marca-tomate font-bold'
-                      : 'text-stone-500 font-medium hover:text-stone-800 hover:bg-stone-50 active:bg-stone-100'
+                      ? 'text-marca-tomate dark:text-marca-tomateClaro font-bold'
+                      : 'text-stone-600 dark:text-[#B8AFA6] font-medium hover:text-stone-900 dark:hover:text-[#F5F2E4] hover:bg-stone-100 dark:hover:bg-[#2E2925] active:bg-stone-200 dark:active:bg-[#3A332E]'
                   }`}
               >
-                <div
-                  className={`p-1 rounded-md transition-colors ${
-                    activa ? 'bg-marca-tomate/10 text-marca-tomate' : 'text-stone-500'
-                  }`}
-                >
-                  {item.icono(activa)}
-                </div>
+                {activa && (
+                  <span
+                    className="absolute top-0 left-2 right-2 h-0.5 rounded-full bg-marca-tomate dark:bg-marca-tomateClaro"
+                    aria-hidden="true"
+                  />
+                )}
+                <div className="p-0.5">{item.icono(activa)}</div>
                 <span className="text-[10px] leading-tight tracking-tight truncate max-w-full mt-0.5">
                   {item.labelMobile}
                 </span>
@@ -1631,11 +1662,6 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
           })}
         </div>
       </nav>
-
-      {/* Pie de página con identidad sutil */}
-      <footer className="relative z-10 text-center py-4 text-xs text-stone-500 pb-28 lg:pb-4">
-        Lo de Caro &copy; 2026 — Obrador Digital &amp; Cocina Casera
-      </footer>
     </div>
   );
 };
