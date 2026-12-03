@@ -1,13 +1,48 @@
 import { UnidadMedida } from './materiaPrima.ts';
 
-export type CategoriaProducto =
-  | 'Pastas Rellenas'
-  | 'Pastas Lisas'
-  | 'Empanadas'
-  | 'Tartas'
-  | 'Salsas';
+export const CATEGORIAS_PRODUCTO_BASE = [
+  'Pastas Rellenas',
+  'Pastas Lisas',
+  'Empanadas',
+  'Tartas',
+  'Salsas',
+  'Especiales / Eventos',
+] as const;
 
-export type UnidadVenta = 'Porcion' | 'Docena' | 'Kilo' | 'Unidad';
+export type CategoriaProducto = string;
+
+export const UNIDADES_VENTA = [
+  'Porcion',
+  'Docena',
+  'Media Docena',
+  'Kilo',
+  'Unidad',
+  'Bandeja',
+  'Caja',
+] as const;
+
+export type UnidadVenta = (typeof UNIDADES_VENTA)[number];
+
+export function formatearUnidadVenta(unidad: UnidadVenta): string {
+  return unidad === 'Porcion' ? 'Porción' : unidad;
+}
+
+export type ModoRendimientoTanda = 'directo' | 'porPiezas';
+
+export interface IngredienteTandaInput {
+  materiaPrimaId: string;
+  cantidadUsada: number;
+  unidadCaptura: UnidadMedida;
+  unidadBase: UnidadMedida;
+}
+
+export interface ResultadoIngredienteProrrateado {
+  materiaPrimaId: string;
+  cantidadPorUnidad: number;
+  cantidadExacta: number;
+  unidadBase: UnidadMedida;
+  subPrecision: boolean;
+}
 
 export type EstadoMargen =
   | 'SALUDABLE'

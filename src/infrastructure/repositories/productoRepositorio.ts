@@ -113,7 +113,7 @@ export function mapearProductoAFila(
 ): Omit<ProductoFila, 'id' | 'created_at' | 'updated_at' | 'receta_ingredientes'> {
   return {
     nombre: producto.nombre.trim(),
-    categoria: producto.categoria,
+    categoria: producto.categoria.trim(),
     unidad_venta: producto.unidadVenta,
     precio_lista: producto.precioLista,
     stock_actual: producto.stockActual ?? 0,
@@ -177,7 +177,7 @@ export class ProductoRepositorio {
     const { data: productoId, error } = await this.cliente.rpc('guardar_receta', {
       p_producto_id: null,
       p_nombre: producto.nombre.trim(),
-      p_categoria: producto.categoria,
+      p_categoria: producto.categoria.trim(),
       p_unidad_venta: producto.unidadVenta,
       p_precio_lista: producto.precioLista,
       p_stock_minimo: producto.stockMinimo ?? 5,
@@ -239,7 +239,7 @@ export class ProductoRepositorio {
     const { data: productoId, error } = await this.cliente.rpc('guardar_receta', {
       p_producto_id: id,
       p_nombre: (producto.nombre ?? actual!.nombre).trim(),
-      p_categoria: producto.categoria ?? actual!.categoria,
+      p_categoria: (producto.categoria ?? actual!.categoria).trim(),
       p_unidad_venta: producto.unidadVenta ?? actual!.unidadVenta,
       p_precio_lista: producto.precioLista ?? actual!.precioLista,
       p_stock_minimo: producto.stockMinimo ?? actual!.stockMinimo,
