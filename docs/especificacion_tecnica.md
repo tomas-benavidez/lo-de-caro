@@ -61,8 +61,8 @@ CREATE TABLE materias_primas (
 CREATE TABLE productos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     nombre VARCHAR(100) NOT NULL,
-    categoria VARCHAR(50) NOT NULL CHECK (categoria IN ('Pastas Rellenas', 'Pastas Lisas', 'Empanadas', 'Tartas', 'Salsas')),
-    unidad_venta VARCHAR(20) NOT NULL CHECK (unidad_venta IN ('Porcion', 'Docena', 'Kilo', 'Unidad')),
+    categoria VARCHAR(50) NOT NULL CONSTRAINT productos_categoria_check CHECK (btrim(categoria) <> '' AND char_length(btrim(categoria)) <= 50),
+    unidad_venta VARCHAR(20) NOT NULL CONSTRAINT productos_unidad_venta_check CHECK (unidad_venta IN ('Porcion', 'Docena', 'Media Docena', 'Kilo', 'Unidad', 'Bandeja', 'Caja')),
     precio_lista NUMERIC(12, 2) NOT NULL DEFAULT 0,
     stock_actual NUMERIC(12, 4) NOT NULL DEFAULT 0, -- Unidades terminadas en freezer
     stock_minimo NUMERIC(12, 4) NOT NULL DEFAULT 5,
@@ -193,7 +193,7 @@ Para eliminar condiciones de carrera y rollbacks manuales en el cliente, todas l
 7. **`registrar_produccion(p_producto_id, p_cantidad, p_fecha, p_observaciones) -> UUID`**: Descuenta materias primas según `receta_ingredientes`, guarda `consumos_snapshot` JSONB en `lotes_produccion` e incrementa `productos.stock_actual`.
 8. **`eliminar_lote(p_lote_id) -> VOID`**: Valida que `productos.stock_actual >= cantidad_elaborada`, restituye materias primas desde `consumos_snapshot` (con fallback a `receta_ingredientes` para lotes históricos), descuenta freezer y elimina el lote.
 9. **`editar_lote(p_lote_id, p_producto_id, p_cantidad, p_fecha, p_observaciones) -> UUID`**: Soporta ajuste de cantidad (preservando `cantidad_por_unidad` del snapshot) y cambio de producto con deltas netos atómicos de materias primas y freezer.
-10. **`guardar_receta(p_producto_id, p_nombre, p_categoria, p_unidad_venta, p_precio_lista, p_stock_minimo, p_stock_actual, p_activo, p_ingredientes) -> UUID`**: Crea o actualiza `productos` y reemplaza `receta_ingredientes` consolidando duplicados; cuando `p_stock_actual IS NULL` en edición, deja intacto el stock del freezer.
+10. **`guardar_receta(p_producto_id, p_nombre, p_categoria, p_unidad_venta, p_precio_lista, p_stock_minimo, p_stock_actual, p_activo, p_ingredientes) -> UUID`**: Crea o actualiza `productos` (normalizando `categoria` abierta no vacía de hasta 50 caracteres y validando `unidad_venta` en `'Porcion'`, `'Docena'`, `'Media Docena'`, `'Kilo'`, `'Unidad'`, `'Bandeja'`, `'Caja'`) y reemplaza `receta_ingredientes` consolidando duplicados; cuando `p_stock_actual IS NULL` en edición, deja intacto el stock del freezer.
 11. **`registrar_gasto(p_fecha, p_concepto, p_categoria, p_monto, p_metodo_pago, p_materia_prima_id, p_cantidad_comprada, p_actualizar_costo) -> UUID`**: Inserta el gasto estructurado y, si vincula materia prima, suma stock y actualiza costo unitario guardando `costo_unitario_previo` y `costo_unitario_nuevo`.
 12. **`eliminar_gasto(p_gasto_id) -> VOID`**: Si el gasto estaba vinculado a materia prima, descuenta la cantidad comprada y revierte `costo_unitario` solo si el costo actual coincide con `costo_unitario_nuevo`.
 13. **`editar_gasto(p_gasto_id, p_fecha, p_concepto, p_categoria, p_monto, p_metodo_pago, p_materia_prima_id, p_cantidad_comprada, p_actualizar_costo) -> UUID`**: Resuelve atómicamente las 4 transiciones de vinculación con materia prima (sin vínculo ↔ vinculado, misma MP con delta neto, o cambio de MP A a MP B).
