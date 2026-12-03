@@ -10,6 +10,16 @@ import { calcularNuevoCostoUnitario } from '../../domain/services/gastoServicio.
 import { obtenerFechaHoyLocal } from '../../domain/utils/fechas.ts';
 import { useBorradorFormulario } from '../hooks/useBorradorFormulario.ts';
 import { Boton } from './Boton.tsx';
+import { SelectorBuscable, OpcionSelector } from './SelectorBuscable.tsx';
+
+function formatearMoneda(valor: number): string {
+  return new Intl.NumberFormat('es-AR', {
+    style: 'currency',
+    currency: 'ARS',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(valor);
+}
 
 export interface ModalNuevoGastoProps {
   abierto: boolean;
@@ -34,12 +44,12 @@ interface BorradorNuevoGasto {
   actualizarCostoUnitario: boolean;
 }
 
-const CATEGORIAS: { id: CategoriaGasto; label: string; desc: string }[] = [
-  { id: 'Materia Prima', label: 'Materia Prima', desc: 'Insumos e ingredientes' },
-  { id: 'Packaging', label: 'Packaging', desc: 'Cajas, bandejas y bolsas' },
-  { id: 'Servicios', label: 'Servicios', desc: 'Gas, luz, agua, alquiler' },
-  { id: 'Equipamiento', label: 'Equipamiento', desc: 'Máquinas y mantenimiento' },
-  { id: 'Otros', label: 'Otros', desc: 'Limpieza, fletes y varios' },
+const CATEGORIAS: { id: CategoriaGasto; label: string }[] = [
+  { id: 'Materia Prima', label: 'Insumos' },
+  { id: 'Packaging', label: 'Envases y bolsas' },
+  { id: 'Servicios', label: 'Servicios' },
+  { id: 'Equipamiento', label: 'Equipamiento' },
+  { id: 'Otros', label: 'Otros' },
 ];
 
 export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
@@ -310,6 +320,16 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
     };
   }, [vincularMateriaPrima, materiaPrimaSeleccionada, monto, cantidadComprada, gastoAEditar]);
 
+  const opcionesInsumos = useMemo<OpcionSelector[]>(
+    () =>
+      materiasPrimas.map((m) => ({
+        id: m.id,
+        etiqueta: m.nombre,
+        detalle: `Stock: ${m.stockActual} ${m.unidadMedida} · ${formatearMoneda(m.costoUnitario)}/${m.unidadMedida}`,
+      })),
+    [materiasPrimas]
+  );
+
   if (!abierto) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -376,9 +396,15 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
     }
   };
 
+  const estiloInput =
+    'w-full min-h-[44px] px-3.5 py-2.5 bg-white dark:bg-[#1A1715] border border-stone-300 dark:border-[#4A413B] rounded-xl text-sm text-stone-900 dark:text-[#F5F2E4] placeholder:text-stone-400 dark:placeholder:text-stone-500 ' +
+    'hover:border-stone-400 dark:hover:border-[#63574F] active:border-marca-canela dark:active:border-marca-canelaClaro ' +
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro focus-visible:border-marca-canela dark:focus-visible:border-marca-canelaClaro ' +
+    'disabled:opacity-50 disabled:bg-stone-100 dark:disabled:bg-[#151210] disabled:text-stone-400 dark:disabled:text-stone-600 disabled:border-stone-200 dark:disabled:border-[#2E2824] disabled:cursor-not-allowed transition-colors';
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in"
+      className="fixed inset-0 z-50 bg-stone-900/60 dark:bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-modal-nuevo-gasto"
@@ -387,49 +413,27 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
       }}
     >
       <div
-        className="relative w-full max-w-lg bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-marca-canela/25 overflow-hidden flex flex-col max-h-[90vh]"
+        className="relative w-full max-w-lg bg-white dark:bg-[#24201D] rounded-2xl shadow-2xl border border-stone-300 dark:border-[#3A332E] overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Franja superior con acento en gradiente de marca */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-marca-tomate via-marca-canela to-marca-otono shrink-0" />
+        <div className="h-1 w-full bg-gradient-to-r from-marca-tomate via-marca-canela to-marca-otono shrink-0" />
 
         {/* Encabezado */}
-        <div className="px-5 py-4 border-b border-stone-200/80 flex items-center justify-between bg-stone-50/80 shrink-0 relative">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-marca-canela/10 border border-marca-canela/20 flex items-center justify-center text-marca-canela shrink-0">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
-              </svg>
-            </div>
-            <div>
-              <h2
-                id="titulo-modal-nuevo-gasto"
-                className="font-titular font-bold text-stone-900 text-lg sm:text-xl"
-              >
-                {gastoAEditar ? 'Editar Gasto o Egreso' : 'Nuevo Gasto o Egreso'}
-              </h2>
-              <p className="text-xs text-stone-500">
-                {gastoAEditar
-                  ? 'Modificá importe, fecha, rubro o vínculo con insumos'
-                  : 'Registrá compras de insumos, packaging o servicios del local'}
-              </p>
-            </div>
-          </div>
-
-          {/* Detalle decorativo sutil de marca */}
-          <img
-            src="/personajes/Recurso 7.svg"
-            alt=""
-            aria-hidden="true"
-            className="absolute right-14 top-3 w-8 h-8 opacity-15 pointer-events-none select-none hidden sm:block"
-          />
+        <div className="px-5 py-3.5 border-b border-stone-200 dark:border-[#3A332E] flex items-center justify-between gap-3 bg-stone-50 dark:bg-[#1E1A17] shrink-0">
+          <h2
+            id="titulo-modal-nuevo-gasto"
+            className="font-titular font-bold text-stone-900 dark:text-[#F5F2E4] text-lg sm:text-xl leading-tight"
+          >
+            {gastoAEditar ? 'Editar Gasto' : 'Nuevo Gasto'}
+          </h2>
 
           <button
             type="button"
             onClick={handleCerrarYLimpiar}
             disabled={guardando}
             aria-label="Cerrar modal"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 active:bg-stone-200 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:pointer-events-none"
+            className="min-h-[40px] min-w-[40px] shrink-0 flex items-center justify-center rounded-xl text-stone-600 dark:text-[#B8AFA6] hover:text-stone-900 dark:hover:text-[#F5F2E4] hover:bg-stone-200/70 dark:hover:bg-[#2F2A26] active:bg-stone-300/70 dark:active:bg-[#3A332E] active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:pointer-events-none"
           >
             <span className="text-xl leading-none font-bold" aria-hidden="true">&times;</span>
           </button>
@@ -438,13 +442,13 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
           {borradorRestaurado && (
-            <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-50 border border-amber-300/80 rounded-lg text-xs text-amber-900">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 rounded-xl text-xs text-amber-900 dark:text-amber-200">
               <span className="font-medium">Borrador restaurado</span>
               <button
                 type="button"
                 onClick={handleDescartarBorrador}
                 disabled={guardando}
-                className="px-2 py-0.5 rounded font-semibold text-marca-tomate bg-white border border-marca-tomate/30 hover:bg-red-50 active:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="px-2.5 py-1 rounded-lg font-semibold text-marca-tomate dark:text-marca-tomateClaro bg-white dark:bg-[#24201D] border border-marca-tomate/30 dark:border-marca-tomateClaro/40 hover:bg-red-50 dark:hover:bg-red-950/40 active:bg-red-100 dark:active:bg-red-950/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 Descartar
               </button>
@@ -454,20 +458,19 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
           {errorValidacion && (
             <div
               role="alert"
-              className="p-3 bg-marca-tomate/10 border border-marca-tomate/30 rounded-xl text-xs font-medium text-marca-tomate flex items-start gap-2"
+              className="p-3 bg-red-50 dark:bg-red-950/40 border border-marca-tomate/40 dark:border-marca-tomateClaro/40 rounded-xl text-xs font-medium text-marca-tomate dark:text-red-200"
             >
-              <span>⚠️</span>
-              <span>{errorValidacion}</span>
+              {errorValidacion}
             </div>
           )}
 
           {/* Selector de Categoría */}
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="select-categoria-gasto"
-              className="block text-xs font-semibold text-stone-700 mb-1"
+              className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1"
             >
-              Categoría del Gasto <span className="text-marca-tomate">*</span>
+              Categoría del Gasto <span className="text-marca-tomate dark:text-marca-tomateClaro">*</span>
             </label>
             <select
               id="select-categoria-gasto"
@@ -486,26 +489,26 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
                   }
                 }
               }}
-              className="w-full min-h-[44px] px-3 py-2 bg-white border border-stone-300 rounded-xl text-sm text-stone-900 hover:border-stone-400 active:border-marca-canela focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 transition-colors"
+              className={estiloInput}
             >
               {CATEGORIAS.map((cat) => (
                 <option key={cat.id} value={cat.id}>
-                  {cat.label} ({cat.desc})
+                  {cat.label}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Bloque especial para Materia Prima */}
+          {/* Bloque especial para Insumos */}
           {categoria === 'Materia Prima' && (
-            <div className="p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-stone-800">
-                  📦 Impacto en Inventario de Insumos
+            <div className="p-3.5 bg-amber-50/80 dark:bg-amber-950/25 border border-amber-300/80 dark:border-amber-700/50 rounded-xl space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-stone-900 dark:text-[#F5F2E4]">
+                  Sumar al stock de insumos
                 </span>
                 <label
                   htmlFor="checkbox-vincular-materia-prima"
-                  className="flex items-center gap-2 cursor-pointer text-xs text-stone-700 select-none"
+                  className="flex items-center gap-2 cursor-pointer text-xs text-stone-800 dark:text-[#E7E0D6] select-none"
                 >
                   <input
                     id="checkbox-vincular-materia-prima"
@@ -515,7 +518,7 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
                     checked={vincularMateriaPrima}
                     disabled={guardando}
                     onChange={(e) => setVincularMateriaPrima(e.target.checked)}
-                    className="w-4 h-4 rounded border-stone-300 text-marca-canela focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela hover:border-stone-400 active:border-marca-canela disabled:opacity-50 cursor-pointer"
+                    className="w-4 h-4 rounded border-stone-300 dark:border-[#4A413B] bg-white dark:bg-[#1A1715] text-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro hover:border-stone-400 dark:hover:border-[#63574F] active:border-marca-canela disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   />
                   <span>Actualizar stock</span>
                 </label>
@@ -523,40 +526,35 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
 
               {vincularMateriaPrima && (
                 <div className="space-y-3 pt-1">
-                  <div>
+                  <div className="min-w-0">
                     <label
-                      htmlFor="select-materia-prima"
-                      className="block text-xs font-medium text-stone-700 mb-1"
+                      htmlFor="select-gasto-mp"
+                      className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1"
                     >
-                      Ingrediente comprado:
+                      Insumo comprado:
                     </label>
-                    <select
-                      id="select-materia-prima"
-                      name="materiaPrimaId"
-                      aria-label="Seleccionar materia prima"
-                      value={materiaPrimaId}
-                      disabled={guardando || materiasPrimas.length === 0}
-                      onChange={(e) => handleCambioMateriaPrima(e.target.value)}
-                      className="w-full min-h-[44px] px-3 py-2 bg-white border border-stone-300 rounded-xl text-sm text-stone-900 hover:border-stone-400 active:border-marca-canela focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 transition-colors"
-                    >
-                      {materiasPrimas.length === 0 ? (
-                        <option value="">No hay materias primas cargadas</option>
-                      ) : (
-                        materiasPrimas.map((mp) => (
-                          <option key={mp.id} value={mp.id}>
-                            {mp.nombre} (Stock actual: {mp.stockActual} {mp.unidadMedida} |
-                            ${mp.costoUnitario}/{mp.unidadMedida})
-                          </option>
-                        ))
-                      )}
-                    </select>
+                    {materiasPrimas.length === 0 ? (
+                      <div className="p-2.5 bg-white dark:bg-[#1A1715] border border-stone-300 dark:border-[#4A413B] rounded-xl text-xs text-stone-600 dark:text-[#B8AFA6]">
+                        No hay insumos cargados.
+                      </div>
+                    ) : (
+                      <SelectorBuscable
+                        id="select-gasto-mp"
+                        opciones={opcionesInsumos}
+                        valor={materiaPrimaId}
+                        onChange={handleCambioMateriaPrima}
+                        disabled={guardando || materiasPrimas.length === 0}
+                        tituloMovil="Elegir insumo"
+                        placeholderBusqueda="Buscar insumo..."
+                      />
+                    )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="min-w-0">
                       <label
                         htmlFor="input-cantidad-comprada"
-                        className="block text-xs font-medium text-stone-700 mb-1"
+                        className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1"
                       >
                         Cantidad comprada ({materiaPrimaSeleccionada?.unidadMedida || 'u'}):
                       </label>
@@ -571,14 +569,14 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
                         value={cantidadComprada}
                         disabled={guardando}
                         onChange={(e) => setCantidadComprada(e.target.value)}
-                        className="w-full min-h-[44px] px-3 py-2 bg-white border border-stone-300 rounded-xl text-sm text-stone-900 hover:border-stone-400 active:border-marca-canela focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 transition-colors"
+                        className={estiloInput}
                       />
                     </div>
 
-                    <div className="flex flex-col justify-end pb-1">
+                    <div className="flex flex-col justify-end pb-1 min-w-0">
                       <label
                         htmlFor="checkbox-actualizar-costo-unitario"
-                        className="flex items-center gap-2 cursor-pointer text-xs text-stone-700 select-none"
+                        className="flex items-center gap-2 cursor-pointer text-xs text-stone-800 dark:text-[#E7E0D6] select-none"
                       >
                         <input
                           id="checkbox-actualizar-costo-unitario"
@@ -588,7 +586,7 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
                           checked={actualizarCostoUnitario}
                           disabled={guardando}
                           onChange={(e) => setActualizarCostoUnitario(e.target.checked)}
-                          className="w-4 h-4 rounded border-stone-300 text-marca-canela focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela hover:border-stone-400 active:border-marca-canela disabled:opacity-50 cursor-pointer"
+                          className="w-4 h-4 rounded border-stone-300 dark:border-[#4A413B] bg-white dark:bg-[#1A1715] text-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro hover:border-stone-400 dark:hover:border-[#63574F] active:border-marca-canela disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         />
                         <span className="leading-tight">
                           Actualizar costo de compra
@@ -599,18 +597,18 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
 
                   {/* Previsualización del cálculo */}
                   {calculoImpacto && calculoImpacto.nuevoCosto > 0 && (
-                    <div className="p-2.5 bg-white border border-amber-300/80 rounded-lg text-xs space-y-1 text-stone-700">
+                    <div className="p-2.5 bg-white dark:bg-[#24201D] border border-amber-300/80 dark:border-amber-700/60 rounded-xl text-xs space-y-1 text-stone-700 dark:text-[#D5CCC3]">
                       <div className="flex justify-between">
                         <span>Stock resultante:</span>
-                        <span className="font-semibold text-stone-900">
-                          {calculoImpacto.stockActual} ➔ {calculoImpacto.nuevoStock}{' '}
+                        <span className="font-semibold text-stone-900 dark:text-[#F5F2E4]">
+                          {calculoImpacto.stockActual} &rarr; {calculoImpacto.nuevoStock}{' '}
                           {calculoImpacto.unidad}
                         </span>
                       </div>
                       {actualizarCostoUnitario && (
                         <div className="flex justify-between">
                           <span>Nuevo costo unitario:</span>
-                          <span className="font-bold text-marca-canela">
+                          <span className="font-bold text-marca-canela dark:text-marca-canelaClaro">
                             ${calculoImpacto.nuevoCosto} / {calculoImpacto.unidad}
                           </span>
                         </div>
@@ -626,9 +624,9 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
           <div>
             <label
               htmlFor="input-concepto-gasto"
-              className="block text-xs font-semibold text-stone-700 mb-1"
+              className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1"
             >
-              Concepto / Detalle <span className="text-marca-tomate">*</span>
+              Concepto / Detalle <span className="text-marca-tomate dark:text-marca-tomateClaro">*</span>
             </label>
             <input
               id="input-concepto-gasto"
@@ -640,18 +638,18 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
               value={concepto}
               disabled={guardando}
               onChange={(e) => setConcepto(e.target.value)}
-              className="w-full min-h-[44px] px-3 py-2 bg-white border border-stone-300 rounded-xl text-sm text-stone-900 hover:border-stone-400 active:border-marca-canela focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 transition-colors"
+              className={estiloInput}
             />
           </div>
 
           {/* Fila: Monto ($) y Fecha */}
           <div className="grid grid-cols-2 gap-3">
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="input-monto-gasto"
-                className="block text-xs font-semibold text-stone-700 mb-1"
+                className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1"
               >
-                Monto Total ($) <span className="text-marca-tomate">*</span>
+                Monto Total ($) <span className="text-marca-tomate dark:text-marca-tomateClaro">*</span>
               </label>
               <input
                 id="input-monto-gasto"
@@ -664,14 +662,14 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
                 value={monto}
                 disabled={guardando}
                 onChange={(e) => setMonto(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 bg-white border border-stone-300 rounded-xl text-sm font-semibold text-stone-900 hover:border-stone-400 active:border-marca-canela focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 transition-colors"
+                className={`${estiloInput} font-semibold`}
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="input-fecha-gasto"
-                className="block text-xs font-semibold text-stone-700 mb-1"
+                className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1"
               >
                 Fecha
               </label>
@@ -683,14 +681,14 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
                 value={fecha}
                 disabled={guardando}
                 onChange={(e) => setFecha(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 bg-white border border-stone-300 rounded-xl text-sm text-stone-900 hover:border-stone-400 active:border-marca-canela focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 transition-colors"
+                className={`${estiloInput} dark:[color-scheme:dark]`}
               />
             </div>
           </div>
 
           {/* Método de Pago */}
           <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+            <label className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1.5">
               Método de Pago
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -698,34 +696,32 @@ export const ModalNuevoGasto: React.FC<ModalNuevoGastoProps> = ({
                 type="button"
                 disabled={guardando}
                 onClick={() => setMetodoPago('Efectivo')}
-                className={`min-h-[44px] py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed ${
+                className={`min-h-[44px] py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed ${
                   metodoPago === 'Efectivo'
-                    ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-sm ring-1 ring-emerald-500 hover:bg-emerald-100 active:bg-emerald-200'
-                    : 'bg-white border-stone-200 text-stone-600 hover:border-stone-300 hover:bg-stone-50 active:bg-stone-100'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-600 dark:border-emerald-500 text-emerald-900 dark:text-emerald-200 shadow-sm hover:bg-emerald-100 dark:hover:bg-emerald-950/70 active:bg-emerald-200 dark:active:bg-emerald-900/60'
+                    : 'bg-white dark:bg-[#1A1715] border-stone-300 dark:border-[#4A413B] text-stone-800 dark:text-[#E7E0D6] hover:border-stone-400 dark:hover:border-[#63574F] hover:bg-stone-50 dark:hover:bg-[#2F2A26] active:bg-stone-100 dark:active:bg-[#3A332E]'
                 }`}
               >
-                <span>💵</span>
-                <span>Efectivo (Caja)</span>
+                Efectivo (Caja)
               </button>
 
               <button
                 type="button"
                 disabled={guardando}
                 onClick={() => setMetodoPago('Transferencia')}
-                className={`min-h-[44px] py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed ${
+                className={`min-h-[44px] py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed ${
                   metodoPago === 'Transferencia'
-                    ? 'bg-blue-50 border-blue-500 text-blue-800 shadow-sm ring-1 ring-blue-500 hover:bg-blue-100 active:bg-blue-200'
-                    : 'bg-white border-stone-200 text-stone-600 hover:border-stone-300 hover:bg-stone-50 active:bg-stone-100'
+                    ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-600 dark:border-blue-500 text-blue-900 dark:text-blue-200 shadow-sm hover:bg-blue-100 dark:hover:bg-blue-950/70 active:bg-blue-200 dark:active:bg-blue-900/60'
+                    : 'bg-white dark:bg-[#1A1715] border-stone-300 dark:border-[#4A413B] text-stone-800 dark:text-[#E7E0D6] hover:border-stone-400 dark:hover:border-[#63574F] hover:bg-stone-50 dark:hover:bg-[#2F2A26] active:bg-stone-100 dark:active:bg-[#3A332E]'
                 }`}
               >
-                <span>💳</span>
-                <span>Transferencia</span>
+                Transferencia
               </button>
             </div>
           </div>
 
           {/* Botones de acción */}
-          <div className="pt-3 border-t border-stone-200/80 flex items-center justify-end gap-2.5">
+          <div className="pt-3 border-t border-stone-200 dark:border-[#3A332E] flex items-center justify-end gap-2.5">
             <Boton
               type="button"
               variante="cancelar"

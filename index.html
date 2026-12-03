@@ -6,6 +6,27 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#A6613A" />
+    <script>
+      (function () {
+        try {
+          var guardado = localStorage.getItem('lo_de_caro_tema');
+          var tema =
+            guardado === 'oscuro' || guardado === 'claro'
+              ? guardado
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'oscuro'
+                : 'claro';
+          var esOscuro = tema === 'oscuro';
+          document.documentElement.classList.toggle('dark', esOscuro);
+          var metaTema = document.querySelector('meta[name="theme-color"]');
+          if (metaTema) {
+            metaTema.setAttribute('content', esOscuro ? '#181513' : '#A6613A');
+          }
+        } catch (e) {
+          // Ignorar errores de almacenamiento en contextos restringidos
+        }
+      })();
+    </script>
     <meta name="description" content="Sistema de gestión gastronómica, recetas y stock para Lo de Caro" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,7 +36,7 @@
     />
     <title>Lo de Caro — Comida Casera</title>
   </head>
-  <body class="bg-marca-beige text-stone-900 font-sans antialiased min-h-screen">
+  <body class="bg-marca-beige text-stone-900 dark:bg-[#181513] dark:text-[#F5F2E4] font-sans antialiased min-h-screen">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

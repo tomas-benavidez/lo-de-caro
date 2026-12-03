@@ -7,6 +7,7 @@ import { calcularConsumoIngredientes } from '../../domain/services/produccionSer
 import { obtenerFechaHoyLocal } from '../../domain/utils/fechas.ts';
 import { useBorradorFormulario } from '../hooks/useBorradorFormulario.ts';
 import { Boton } from './Boton.tsx';
+import { SelectorBuscable, OpcionSelector } from './SelectorBuscable.tsx';
 
 export interface ModalRegistroProduccionProps {
   abierto: boolean;
@@ -58,7 +59,6 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
   const [claveInicializada, setClaveInicializada] = useState<string | null>(null);
 
-  const selectorProductoRef = useRef<HTMLSelectElement>(null);
   const onCerrarRef = useRef(onCerrar);
   const snapshotInicialRef = useRef<string>('');
 
@@ -136,7 +136,7 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
     setClaveInicializada(claveBorrador);
 
     const timer = setTimeout(() => {
-      selectorProductoRef.current?.focus();
+      document.getElementById('select-producto-prod')?.focus();
     }, 50);
     return () => clearTimeout(timer);
   }, [
@@ -229,7 +229,7 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
     setConfirmarStockInsuficiente(defaults.confirmarStockInsuficiente);
     setErrorValidacion(null);
     snapshotInicialRef.current = JSON.stringify(defaults);
-    selectorProductoRef.current?.focus();
+    document.getElementById('select-producto-prod')?.focus();
   };
 
   // Producto actualmente seleccionado
@@ -333,6 +333,16 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
     );
   }, [productoSeleccionado, cantidadNumerica, materiasPrimas, loteAEditar, productos, esEdicionMismoProducto]);
 
+  const opcionesRecetas = useMemo<OpcionSelector[]>(
+    () =>
+      productosConReceta.map((p) => ({
+        id: p.id,
+        etiqueta: p.nombre,
+        detalle: `${p.categoria} · En freezer: ${p.stockActual} ${p.unidadVenta}`,
+      })),
+    [productosConReceta]
+  );
+
   if (!abierto) return null;
 
   const handleSumarCantidad = (delta: number) => {
@@ -390,15 +400,15 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
   };
 
   const estiloInput =
-    'w-full bg-white border border-stone-300 rounded-xl p-2.5 text-sm text-stone-900 placeholder:text-stone-400 ' +
-    'hover:border-marca-canela active:border-marca-canela ' +
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela focus-visible:border-marca-canela ' +
-    'disabled:bg-stone-100 disabled:opacity-50 disabled:cursor-not-allowed ' +
-    'transition-all duration-150';
+    'w-full bg-white dark:bg-[#1A1715] border border-stone-300 dark:border-[#4A413B] rounded-xl p-2.5 text-sm text-stone-900 dark:text-[#F5F2E4] placeholder:text-stone-400 dark:placeholder:text-stone-500 ' +
+    'hover:border-stone-400 dark:hover:border-[#63574F] active:border-marca-canela dark:active:border-marca-canelaClaro ' +
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro focus-visible:border-marca-canela dark:focus-visible:border-marca-canelaClaro ' +
+    'disabled:bg-stone-100 dark:disabled:bg-[#151210] disabled:text-stone-400 dark:disabled:text-stone-600 disabled:border-stone-200 dark:disabled:border-[#2E2824] disabled:cursor-not-allowed ' +
+    'transition-colors duration-150';
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in"
+      className="fixed inset-0 z-50 bg-stone-900/60 dark:bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-modal-produccion"
@@ -407,61 +417,39 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
       }}
     >
       <div
-        className="relative w-full max-w-lg bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-marca-canela/25 overflow-hidden flex flex-col max-h-[92vh]"
+        className="relative w-full max-w-lg bg-white dark:bg-[#24201D] rounded-2xl shadow-2xl border border-stone-300 dark:border-[#3A332E] overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Franja superior con acento en gradiente de marca */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-marca-tomate via-marca-canela to-marca-otono shrink-0" />
+        <div className="h-1 w-full bg-gradient-to-r from-marca-tomate via-marca-canela to-marca-otono shrink-0" />
 
         {/* Cabecera del Modal */}
-        <div className="px-5 py-4 border-b border-stone-200/80 flex items-center justify-between bg-stone-50/80 shrink-0 relative">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-marca-canela/10 border border-marca-canela/20 flex items-center justify-center text-marca-canela shrink-0">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-              </svg>
-            </div>
-            <div>
-              <h2 id="titulo-modal-produccion" className="font-titular font-bold text-stone-900 text-lg sm:text-xl">
-                {loteAEditar ? 'Editar Lote de Producción' : 'Cocinar Lote de Producción'}
-              </h2>
-              <p className="text-xs text-stone-500">
-                {loteAEditar
-                  ? 'Modificá cantidad, fecha o plato y recalculá automáticamente el stock'
-                  : 'Descuenta materias primas y suma producto al freezer'}
-              </p>
-            </div>
-          </div>
-
-          {/* Detalle decorativo sutil de marca */}
-          <img
-            src="/personajes/Recurso 7.svg"
-            alt=""
-            aria-hidden="true"
-            className="absolute right-14 top-3 w-8 h-8 opacity-15 pointer-events-none select-none hidden sm:block"
-          />
+        <div className="px-5 py-3.5 border-b border-stone-200 dark:border-[#3A332E] flex items-center justify-between gap-3 bg-stone-50 dark:bg-[#1E1A17] shrink-0">
+          <h2 id="titulo-modal-produccion" className="font-titular font-bold text-stone-900 dark:text-[#F5F2E4] text-lg sm:text-xl leading-tight">
+            {loteAEditar ? 'Editar Lote de Producción' : 'Cocinar Lote de Producción'}
+          </h2>
 
           <button
             type="button"
             onClick={handleCerrarYLimpiar}
             disabled={guardando}
             aria-label="Cerrar modal"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 active:bg-stone-200 active:scale-95 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:pointer-events-none"
+            className="min-h-[40px] min-w-[40px] shrink-0 flex items-center justify-center text-stone-600 dark:text-[#B8AFA6] hover:text-stone-900 dark:hover:text-[#F5F2E4] hover:bg-stone-200/70 dark:hover:bg-[#2F2A26] active:bg-stone-300/70 dark:active:bg-[#3A332E] active:scale-95 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:pointer-events-none"
           >
             <span className="text-xl leading-none font-bold" aria-hidden="true">&times;</span>
           </button>
         </div>
 
         {/* Cuerpo del Formulario */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-4">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
           {borradorRestaurado && (
-            <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-50 border border-amber-300/80 rounded-lg text-xs text-amber-900">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 rounded-xl text-xs text-amber-900 dark:text-amber-200">
               <span className="font-medium">Borrador restaurado</span>
               <button
                 type="button"
                 onClick={handleDescartarBorrador}
                 disabled={guardando}
-                className="px-2 py-0.5 rounded font-semibold text-marca-tomate bg-white border border-marca-tomate/30 hover:bg-red-50 active:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="px-2.5 py-1 rounded-lg font-semibold text-marca-tomate dark:text-marca-tomateClaro bg-white dark:bg-[#24201D] border border-marca-tomate/30 dark:border-marca-tomateClaro/40 hover:bg-red-50 dark:hover:bg-red-950/40 active:bg-red-100 dark:active:bg-red-950/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 Descartar
               </button>
@@ -471,7 +459,7 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
           {errorValidacion && (
             <div
               role="alert"
-              className="p-3 bg-red-50 border border-marca-tomate/40 rounded-xl text-xs text-marca-tomate font-medium space-y-1"
+              className="p-3 bg-red-50 dark:bg-red-950/40 border border-marca-tomate/40 dark:border-marca-tomateClaro/40 rounded-xl text-xs text-marca-tomate dark:text-red-200 font-medium space-y-1"
             >
               <p className="font-bold">Atención requerida:</p>
               <p>{errorValidacion}</p>
@@ -479,48 +467,38 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
           )}
 
           {/* 1. Selector de Producto */}
-          <div>
+          <div className="min-w-0">
             <label
-              htmlFor="selector-producto"
-              className="block text-xs font-bold text-stone-700 mb-1"
+              htmlFor="select-producto-prod"
+              className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1"
             >
               Plato a Elaborar *
             </label>
             {productosConReceta.length === 0 ? (
-              <div className="p-3 bg-orange-50 border border-marca-otono/30 rounded-lg text-xs text-stone-700">
-                No hay productos con receta creada. Primero creá una receta en la solapa "Recetas".
+              <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 rounded-xl text-xs text-amber-900 dark:text-amber-200">
+                No hay productos con receta creada. Primero creá una receta en la solapa &ldquo;Recetas&rdquo;.
               </div>
             ) : (
-              <select
-                id="selector-producto"
-                name="productoId"
-                ref={selectorProductoRef}
-                value={productoSeleccionadoId}
-                onChange={(e) => setProductoSeleccionadoId(e.target.value)}
+              <SelectorBuscable
+                id="select-producto-prod"
+                opciones={opcionesRecetas}
+                valor={productoSeleccionadoId}
+                onChange={setProductoSeleccionadoId}
                 disabled={guardando}
-                className={estiloInput}
-                required
-              >
-                <option value="" disabled>
-                  Seleccionar plato...
-                </option>
-                {productosConReceta.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nombre} ({p.categoria}) — Stock actual: {p.stockActual} {p.unidadVenta}
-                  </option>
-                ))}
-              </select>
+                tituloMovil="Elegir receta"
+                placeholderBusqueda="Buscar receta..."
+              />
             )}
           </div>
 
           {/* 2. Cantidad elaborada con botones de ajuste rápido */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label htmlFor="input-cantidad" className="text-xs font-bold text-stone-700">
+              <label htmlFor="input-cantidad" className="text-xs font-semibold text-stone-800 dark:text-[#E7E0D6]">
                 Cantidad a Cocinar{' '}
                 {productoSeleccionado && `(${productoSeleccionado.unidadVenta})`} *
               </label>
-              <span className="text-[11px] text-stone-500">Ajuste rápido:</span>
+              <span className="text-[11px] text-stone-600 dark:text-[#B8AFA6]">Ajuste rápido:</span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -534,7 +512,7 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
                 onChange={(e) => setCantidadElaborada(e.target.value)}
                 disabled={guardando}
                 placeholder="Ej. 10"
-                className={`${estiloInput} text-base font-bold text-center flex-1`}
+                className={`${estiloInput} text-base font-bold text-center flex-1 min-w-0`}
                 required
               />
 
@@ -545,7 +523,7 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
                     type="button"
                     onClick={() => handleSumarCantidad(num)}
                     disabled={guardando}
-                    className="min-h-[44px] min-w-[44px] px-2 py-1 text-xs font-bold bg-white hover:bg-stone-100 active:bg-stone-200 border border-stone-300 rounded-lg text-stone-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="min-h-[44px] min-w-[44px] px-2 py-1 text-xs font-bold bg-white dark:bg-[#1A1715] hover:bg-stone-100 dark:hover:bg-[#2F2A26] active:bg-stone-200 dark:active:bg-[#3A332E] border border-stone-300 dark:border-[#4A413B] rounded-xl text-stone-800 dark:text-[#F5F2E4] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     +{num}
                   </button>
@@ -556,8 +534,8 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
 
           {/* 3. Fecha y Observaciones */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="input-fecha" className="block text-xs font-bold text-stone-700 mb-1">
+            <div className="min-w-0">
+              <label htmlFor="input-fecha" className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1">
                 Fecha de Elaboración *
               </label>
               <input
@@ -567,13 +545,13 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
                 value={fecha}
                 onChange={(e) => setFecha(e.target.value)}
                 disabled={guardando}
-                className={estiloInput}
+                className={`${estiloInput} dark:[color-scheme:dark]`}
                 required
               />
             </div>
 
-            <div>
-              <label htmlFor="input-notas" className="block text-xs font-bold text-stone-700 mb-1">
+            <div className="min-w-0">
+              <label htmlFor="input-notas" className="block text-xs font-semibold text-stone-800 dark:text-[#E7E0D6] mb-1">
                 Observaciones (opcional)
               </label>
               <input
@@ -589,21 +567,21 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
             </div>
           </div>
 
-          {/* 4. Simulador en Vivo de Materias Primas a Consumir */}
+          {/* 4. Simulador en Vivo de Insumos a Consumir */}
           {resumenConsumo && resumenConsumo.ingredientes.length > 0 && (
-            <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-2.5 shadow-sm">
-              <div className="flex items-center justify-between border-b border-stone-100 pb-2">
-                <span className="text-xs font-bold text-stone-800">
+            <div className="bg-stone-50 dark:bg-[#1E1A17] rounded-xl border border-stone-200 dark:border-[#3A332E] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between border-b border-stone-200 dark:border-[#3A332E] pb-2">
+                <span className="text-xs font-bold text-stone-900 dark:text-[#F5F2E4]">
                   {esEdicionMismoProducto
                     ? 'Variación neta de insumos (edición)'
                     : 'Insumos a descontar según receta'}
                 </span>
-                <span className="text-[11px] text-stone-500">
+                <span className="text-[11px] text-stone-600 dark:text-[#B8AFA6]">
                   {esEdicionMismoProducto && loteAEditar
                     ? `Dif. lote: ${
                         cantidadNumerica - loteAEditar.cantidadElaborada >= 0 ? '+' : ''
                       }${Math.round((cantidadNumerica - loteAEditar.cantidadElaborada) * 10000) / 10000}`
-                    : `${resumenConsumo.ingredientes.length} materias primas`}
+                    : `${resumenConsumo.ingredientes.length} insumos`}
                 </span>
               </div>
 
@@ -611,15 +589,15 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
                 {resumenConsumo.ingredientes.map((ing) => (
                   <div
                     key={ing.materiaPrimaId}
-                    className={`flex items-center justify-between p-2 rounded-lg text-xs ${
+                    className={`flex items-center justify-between p-2.5 rounded-xl text-xs border ${
                       ing.insuficiente
-                        ? 'bg-red-50 border border-marca-tomate/30 text-stone-900'
-                        : 'bg-stone-50 border border-stone-100 text-stone-800'
+                        ? 'bg-red-50 dark:bg-red-950/40 border-marca-tomate/40 dark:border-marca-tomateClaro/40 text-stone-900 dark:text-[#F5F2E4]'
+                        : 'bg-white dark:bg-[#24201D] border-stone-200 dark:border-[#3A332E] text-stone-800 dark:text-[#E7E0D6]'
                     }`}
                   >
-                    <div>
-                      <p className="font-semibold text-stone-900">{ing.nombreMateriaPrima}</p>
-                      <p className="text-[11px] text-stone-500">
+                    <div className="min-w-0 pr-2">
+                      <p className="font-semibold text-stone-900 dark:text-[#F5F2E4] truncate">{ing.nombreMateriaPrima}</p>
+                      <p className="text-[11px] text-stone-600 dark:text-[#B8AFA6]">
                         Por unidad: {ing.cantidadRequeridaPorUnidad} {ing.unidadMedida} • En alacena:{' '}
                         {ing.stockActualDisponible} {ing.unidadMedida}
                       </p>
@@ -629,10 +607,10 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
                       <span
                         className={`font-bold ${
                           ing.insuficiente
-                            ? 'text-marca-tomate'
+                            ? 'text-marca-tomate dark:text-marca-tomateClaro'
                             : ing.cantidadTotalConsumida < 0
-                            ? 'text-emerald-700'
-                            : 'text-stone-900'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-stone-900 dark:text-[#F5F2E4]'
                         }`}
                       >
                         {ing.cantidadTotalConsumida < 0
@@ -644,7 +622,9 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
                       </span>
                       <p
                         className={`text-[10px] font-medium ${
-                          ing.insuficiente ? 'text-marca-tomate font-bold' : 'text-stone-500'
+                          ing.insuficiente
+                            ? 'text-marca-tomate dark:text-marca-tomateClaro font-bold'
+                            : 'text-stone-600 dark:text-[#B8AFA6]'
                         }`}
                       >
                         {ing.insuficiente
@@ -658,21 +638,17 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
 
               {/* Advertencia si hay stock insuficiente */}
               {resumenConsumo.hayStockInsuficiente && (
-                <div className="pt-2 border-t border-stone-100 space-y-2">
-                  <div className="p-2.5 bg-orange-50 border border-marca-otono/30 rounded-lg text-xs text-stone-800 flex items-start gap-2">
-                    <span className="text-marca-otono font-bold text-sm leading-none">⚠️</span>
-                    <div>
-                      <p className="font-bold text-stone-900">Stock de insumos ajustado</p>
-                      <p className="text-[11px] text-stone-600">
-                        Uno o más ingredientes no alcanzan en la alacena. Si ya cocinaste el lote en
-                        la realidad, podés forzar la confirmación para asentar el freezer.
-                      </p>
-                    </div>
+                <div className="pt-2 border-t border-stone-200 dark:border-[#3A332E] space-y-2">
+                  <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 rounded-xl text-xs text-amber-900 dark:text-amber-200 space-y-0.5">
+                    <p className="font-bold">Stock de insumos ajustado</p>
+                    <p className="text-[11px]">
+                      Uno o más ingredientes no alcanzan en la alacena. Si ya cocinaste el lote, podés confirmar igual para asentar el freezer.
+                    </p>
                   </div>
 
                   <label
                     htmlFor="checkbox-confirmar-stock"
-                    className="flex items-center gap-2 cursor-pointer pt-1 text-xs text-stone-800 font-medium"
+                    className="flex items-center gap-2 cursor-pointer pt-1 text-xs text-stone-800 dark:text-[#E7E0D6] font-medium"
                   >
                     <input
                       id="checkbox-confirmar-stock"
@@ -681,7 +657,7 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
                       checked={confirmarStockInsuficiente}
                       onChange={(e) => setConfirmarStockInsuficiente(e.target.checked)}
                       disabled={guardando}
-                      className="rounded border-stone-300 text-marca-canela hover:border-marca-canela active:border-marca-canela focus:ring-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed h-4 w-4 transition-colors"
+                      className="rounded border-stone-300 dark:border-[#4A413B] bg-white dark:bg-[#1A1715] text-marca-canela hover:border-stone-400 dark:hover:border-[#63574F] active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed h-4 w-4 transition-colors"
                     />
                     <span>Confirmo que cociné el lote a pesar del stock negativo proyectado</span>
                   </label>
@@ -691,7 +667,7 @@ export const ModalRegistroProduccion: React.FC<ModalRegistroProduccionProps> = (
           )}
 
           {/* Botones de Acción */}
-          <div className="pt-3 border-t border-stone-200/80 flex items-center justify-end gap-2.5 shrink-0">
+          <div className="pt-3 border-t border-stone-200 dark:border-[#3A332E] flex items-center justify-end gap-2.5 shrink-0">
             <Boton
               type="button"
               variante="cancelar"

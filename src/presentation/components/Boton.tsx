@@ -29,19 +29,20 @@ export const Boton = React.forwardRef<HTMLButtonElement, BotonProps>(
     const estilosBase =
       'inline-flex items-center justify-center font-semibold rounded-lg transition-all duration-150 select-none ' +
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ' +
+      'focus-visible:ring-offset-marca-beige dark:focus-visible:ring-offset-[#181513] ' +
       'disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-[0.98]';
 
     const estilosVariante = {
       primario:
-        'bg-marca-canela text-white hover:bg-[#8e5230] active:bg-[#7b4629] focus-visible:ring-marca-canela focus-visible:ring-offset-marca-beige shadow-sm',
+        'bg-marca-canela text-white hover:bg-[#8e5230] active:bg-[#7b4629] dark:bg-marca-canela dark:hover:bg-[#b86f44] dark:active:bg-[#8e5230] focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro shadow-sm',
       secundario:
-        'bg-transparent text-marca-canela border-2 border-marca-canela hover:bg-marca-canela/10 active:bg-marca-canela/20 focus-visible:ring-marca-canela focus-visible:ring-offset-marca-beige',
+        'bg-transparent text-marca-canela dark:text-marca-canelaClaro border-2 border-marca-canela dark:border-marca-canelaClaro hover:bg-marca-canela/10 dark:hover:bg-marca-canelaClaro/15 active:bg-marca-canela/20 dark:active:bg-marca-canelaClaro/25 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro',
       peligro:
-        'bg-marca-tomate text-white hover:bg-[#a62f22] active:bg-[#8f281d] focus-visible:ring-marca-tomate focus-visible:ring-offset-marca-beige shadow-sm',
+        'bg-marca-tomate text-white hover:bg-[#a62f22] active:bg-[#8f281d] dark:hover:bg-[#d64332] dark:active:bg-[#a62f22] focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro shadow-sm',
       tomate:
-        'bg-marca-tomate text-white font-bold hover:bg-marca-tomate/90 active:bg-[#9f1f13] focus-visible:ring-marca-tomate focus-visible:ring-offset-marca-beige shadow-md rounded-xl',
+        'bg-marca-tomate text-white font-bold hover:bg-[#a62f22] active:bg-[#8f281d] dark:hover:bg-[#d64332] dark:active:bg-[#a62f22] focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro shadow-md rounded-xl',
       cancelar:
-        'bg-white text-stone-700 border border-stone-300 hover:bg-stone-50 hover:text-stone-900 active:bg-stone-100 focus-visible:ring-marca-canela focus-visible:ring-offset-marca-beige rounded-xl',
+        'bg-white dark:bg-[#24201D] text-stone-800 dark:text-[#F5F2E4] border border-stone-300 dark:border-[#4A413B] hover:bg-stone-50 dark:hover:bg-[#2F2A26] hover:text-stone-900 dark:hover:text-white active:bg-stone-100 dark:active:bg-[#3A332E] focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro rounded-xl shadow-sm',
     };
 
     const estilosTamano = {
