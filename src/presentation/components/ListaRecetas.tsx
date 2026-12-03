@@ -19,6 +19,9 @@ export interface ListaRecetasProps {
   onReintentar?: () => void;
 }
 
+const CLASE_TARJETA =
+  'bg-white dark:bg-[#24201D] border border-stone-300/90 dark:border-[#3A332E] shadow-[0_1px_3px_rgba(28,25,23,0.08)] dark:shadow-none rounded-xl';
+
 /**
  * Formatea valores numéricos a moneda argentina ($ 1.250,50).
  */
@@ -41,8 +44,8 @@ const CATEGORIAS_FILTRO: (CategoriaProducto | 'Todas')[] = [
 ];
 
 /**
- * Componente mobile-first para visualización, filtrado y costeo de recetas.
- * Muestra precio, costo calculado (MP + Gasto Fijo), margen en $ y % y desglose de ingredientes.
+ * Listado, filtrado y costeo de recetas con precio, costo por unidad,
+ * ganancia y fórmula de ingredientes desplegable.
  */
 export const ListaRecetas: React.FC<ListaRecetasProps> = ({
   productos,
@@ -82,7 +85,6 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
     });
   }, [productos, busqueda, categoriaSeleccionada]);
 
-  // Métricas globales para el banner de resumen
   const recetasConCosteo = useMemo(() => {
     return productos.filter((p) => p.ingredientes.length > 0 && p.precioLista > 0);
   }, [productos]);
@@ -100,10 +102,10 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
   if (cargando && productos.length === 0) {
     return (
       <div className="space-y-4 py-4" role="status" aria-label="Cargando recetas y costos">
-        <div className="h-20 bg-stone-200/70 animate-pulse rounded-xl" />
-        <div className="h-14 bg-stone-200/70 animate-pulse rounded-xl" />
-        <div className="h-32 bg-stone-200/70 animate-pulse rounded-xl" />
-        <div className="h-32 bg-stone-200/70 animate-pulse rounded-xl" />
+        <div className="h-14 bg-stone-200/80 dark:bg-[#2E2925] animate-pulse rounded-xl" />
+        <div className="h-11 bg-stone-200/80 dark:bg-[#2E2925] animate-pulse rounded-xl" />
+        <div className="h-32 bg-stone-200/80 dark:bg-[#2E2925] animate-pulse rounded-xl" />
+        <div className="h-32 bg-stone-200/80 dark:bg-[#2E2925] animate-pulse rounded-xl" />
         <span className="sr-only">Cargando recetas y costos...</span>
       </div>
     );
@@ -113,13 +115,15 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
     return (
       <div
         role="alert"
-        className="p-4 bg-red-50 border border-marca-tomate/30 rounded-xl text-stone-900 space-y-3 my-4"
+        className="p-5 bg-red-50 dark:bg-[#3A1C19] border border-marca-tomate/35 dark:border-[#7A2F27] rounded-xl text-stone-900 dark:text-[#F5F2E4] space-y-3 my-4"
       >
-        <div className="flex items-center gap-2">
-          <span className="text-xl" aria-hidden="true">⚠️</span>
-          <p className="font-bold text-marca-tomate text-sm">Error al cargar recetas</p>
+        <div className="flex items-center gap-2 text-marca-tomate dark:text-[#F7A399]">
+          <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          <p className="font-bold text-sm">Error al cargar recetas</p>
         </div>
-        <p className="text-xs text-stone-700">{error}</p>
+        <p className="text-xs text-stone-700 dark:text-[#E5DDD4]">{error}</p>
         {onReintentar && (
           <Boton variante="secundario" tamano="chico" onClick={onReintentar}>
             Reintentar
@@ -134,9 +138,9 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
       {error && productos.length > 0 && (
         <div
           role="alert"
-          className="p-3.5 bg-red-50/95 border border-marca-tomate/35 rounded-xl text-stone-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm"
+          className="p-3.5 bg-red-50 dark:bg-[#3A1C19] border border-marca-tomate/35 dark:border-[#7A2F27] rounded-xl text-stone-900 dark:text-[#F5F2E4] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm"
         >
-          <div className="flex items-center gap-2 text-xs text-marca-tomate font-semibold">
+          <div className="flex items-center gap-2 text-xs text-marca-tomate dark:text-[#F7A399] font-semibold">
             <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
             </svg>
@@ -147,137 +151,74 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
               type="button"
               onClick={onReintentar}
               disabled={cargando}
-              className="self-start sm:self-auto px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-marca-canela border border-marca-canela/40 hover:bg-marca-canela/10 active:bg-marca-canela/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+              className="self-start sm:self-auto px-3 py-1.5 text-xs font-semibold rounded-lg bg-white dark:bg-[#24201D] text-marca-canela dark:text-marca-canelaClaro border border-marca-canela/50 dark:border-marca-canelaClaro/50 hover:bg-marca-canela/10 active:bg-marca-canela/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
             >
               Reintentar
             </button>
           )}
         </div>
       )}
-      {/* Cabecera de módulo con estética de obrador */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#FAF7EA]/95 border border-stone-200/80 p-4 sm:p-5 rounded-xl shadow-sm">
-        <div className="flex items-start gap-3 min-w-0">
-          <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-marca-tomate text-white shadow-sm shrink-0">
-            <svg
-              className="w-5 h-5 sm:w-6 sm:h-6"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-              />
-            </svg>
-          </span>
-          <div className="min-w-0 space-y-0.5">
-            <span className="font-semibold text-xs uppercase tracking-wider text-marca-canela block">
-              Fichas Técnicas & Obrador
-            </span>
-            <h2 className="font-titular text-xl sm:text-2xl font-bold text-stone-900 tracking-tight">
-              Recetas y Costeo de Congelados
-            </h2>
-            <p className="text-xs text-stone-600">
-              {productos.length} {productos.length === 1 ? 'receta registrada' : 'recetas registradas'} — Definición de ingredientes por porción y margen de ganancia en vivo.
-            </p>
-          </div>
+
+      {/* Cabecera unificada sin caja */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="font-titular text-2xl sm:text-3xl font-bold text-stone-900 dark:text-[#F5F2E4] tracking-tight">
+            Recetas
+          </h2>
+          <p className="text-xs sm:text-sm text-stone-600 dark:text-[#B8AFA6] mt-0.5">
+            {productos.length} {productos.length === 1 ? 'receta' : 'recetas'}
+            {margenPromedio !== null ? ` · Ganancia promedio ${margenPromedio}%` : ''}
+          </p>
         </div>
 
         <button
           type="button"
           onClick={onAbrirNuevoModal}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-marca-tomate hover:bg-marca-tomate/90 active:bg-marca-tomate/95 text-white font-bold rounded-lg shadow-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed shrink-0 text-sm"
+          disabled={cargando}
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-marca-tomate hover:bg-marca-tomate/90 active:bg-[#9f1f13] active:scale-[0.98] text-white font-bold rounded-lg shadow-sm transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3EFE0] dark:focus-visible:ring-offset-[#181513] disabled:opacity-50 disabled:cursor-not-allowed shrink-0 text-sm"
           aria-label="Registrar nueva receta de producto"
         >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+          <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
           </svg>
           <span>Nueva Receta</span>
         </button>
       </div>
 
-      {/* Banner / Tarjeta de Gasto Fijo y Resumen del Obrador */}
-      <div className="bg-[#FAF7EA]/95 border border-stone-200/80 rounded-xl p-4 sm:p-5 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-        {/* Costo Fijo por Porción */}
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-              />
-            </svg>
-          </div>
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-stone-900 uppercase tracking-wide">
-                Gasto Fijo por Porción:
-              </span>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-white text-marca-canela border border-amber-300 shadow-sm">
-                {formatearMoneda(gastoFijoPorcion)} / porción
-              </span>
-              {onConfigurarGastoFijo && (
-                <button
-                  type="button"
-                  onClick={onConfigurarGastoFijo}
-                  className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-stone-100 hover:bg-stone-200 active:bg-stone-300 text-marca-canela transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50"
-                  aria-label="Configurar gasto fijo por porción"
-                >
-                  Configurar
-                </button>
-              )}
-            </div>
-            <p className="text-xs text-stone-600">
-              {gastoFijoPorcion > 0
-                ? 'Amortización de gas, luz y estructura sumada al costo de cada plato.'
-                : 'Sin costo fijo configurado. Tocá en configurar para amortizar servicios y alquiler.'}
-            </p>
-          </div>
-        </div>
-
-        {/* Resumen de Métricas Globales */}
-        <div className="flex items-center gap-3 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 md:border-l border-stone-200/80 md:pl-4">
-          <div className="text-left md:text-center px-2">
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-              Recetas Activas
-            </span>
-            <span className="font-titular text-lg font-bold text-stone-900">
-              {productos.length}
-            </span>
-          </div>
-
-          <div className="text-left md:text-center px-2 border-l border-stone-200/80">
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-              Margen Promedio
-            </span>
-            <span
-              className={`font-titular text-lg font-bold ${
-                margenPromedio === null
-                  ? 'text-stone-400'
-                  : margenPromedio >= 30
-                  ? 'text-emerald-700'
-                  : 'text-marca-tomate'
-              }`}
-            >
-              {margenPromedio !== null ? `${margenPromedio}%` : '—'}
-            </span>
-          </div>
+      {/* Barra fina de costo fijo por unidad */}
+      <div className={`${CLASE_TARJETA} px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs sm:text-sm`}>
+        <div className="flex items-center gap-2 flex-wrap text-stone-700 dark:text-[#D7CFC7]">
+          <span>
+            Costo fijo por unidad:{' '}
+            <strong className="font-titular text-stone-900 dark:text-[#F5F2E4]">
+              {formatearMoneda(gastoFijoPorcion)}
+            </strong>
+          </span>
+          {onConfigurarGastoFijo && (
+            <>
+              <span className="text-stone-400 dark:text-[#6E645B]" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={onConfigurarGastoFijo}
+                disabled={cargando}
+                className="font-semibold text-marca-canela dark:text-marca-canelaClaro hover:underline active:opacity-80 rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                aria-label="Cambiar costo fijo por unidad"
+              >
+                Cambiar
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Barra de búsqueda rápida */}
-      <div className="relative">
+      {/* Buscador */}
+      <div className="relative w-full">
         <label htmlFor="buscador-recetas" className="sr-only">
           Buscar receta o ingrediente
         </label>
-        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-500 dark:text-[#B8AFA6]">
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
         </div>
         <input
@@ -285,12 +226,12 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
           type="search"
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
-          placeholder="Buscar receta o ingrediente (ej. Raviolones, Espinaca, Ricotta...)"
-          className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl bg-white/95 text-stone-900 border border-stone-200/80 placeholder-stone-400 shadow-sm transition-colors duration-150 hover:border-marca-canela active:border-marca-canela focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:border-transparent disabled:opacity-50 disabled:bg-stone-100 disabled:cursor-not-allowed"
+          placeholder="Buscar receta o ingrediente..."
+          className="w-full min-w-0 pl-10 pr-4 py-2.5 text-sm rounded-xl bg-white dark:bg-[#1A1715] text-stone-900 dark:text-[#F5F2E4] border border-stone-300 dark:border-[#4A413B] placeholder-stone-500 dark:placeholder-[#8E857D] shadow-sm transition-colors duration-150 hover:border-stone-400 dark:hover:border-[#63574F] active:border-marca-canela dark:active:border-marca-canelaClaro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro focus-visible:border-marca-canela disabled:opacity-50 disabled:bg-stone-100 dark:disabled:bg-[#151210] disabled:cursor-not-allowed"
         />
       </div>
 
-      {/* Filtro por Categorías Mobile-First */}
+      {/* Filtro por categorías */}
       <div
         className="flex space-x-2 overflow-x-auto pb-1 scrollbar-none"
         role="group"
@@ -307,11 +248,12 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
             <button
               key={cat}
               type="button"
+              disabled={cargando}
               onClick={() => setCategoriaSeleccionada(cat)}
-              className={`px-3.5 py-2 min-h-[40px] text-xs font-semibold rounded-lg whitespace-nowrap transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`px-3.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg whitespace-nowrap transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
                 seleccionada
                   ? 'bg-marca-tomate text-white shadow-sm'
-                  : 'bg-stone-100 text-stone-700 hover:bg-stone-200 active:bg-stone-300'
+                  : 'bg-white dark:bg-[#24201D] text-stone-700 dark:text-[#D7CFC7] border border-stone-300/90 dark:border-[#3A332E] hover:bg-stone-100 dark:hover:bg-[#2E2925] active:bg-stone-200 dark:active:bg-[#3A332E]'
               }`}
               aria-pressed={seleccionada}
             >
@@ -321,23 +263,23 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
         })}
       </div>
 
-      {/* Listado de Recetas o Estado Vacío */}
+      {/* Listado de recetas o estado vacío */}
       {productosFiltrados.length === 0 ? (
-        <div className="text-center py-10 px-4 bg-white/95 backdrop-blur-sm rounded-xl border border-stone-200/80 shadow-sm">
+        <div className={`${CLASE_TARJETA} text-center py-10 px-4`}>
           <img
             src={busqueda || categoriaSeleccionada !== 'Todas' ? '/personajes/Recurso 10.svg' : '/personajes/Recurso 9.svg'}
             alt="Ilustración decorativa de cocina"
-            className="w-20 h-20 sm:w-24 sm:h-24 mx-auto mb-3 opacity-90 object-contain"
+            className="w-20 h-20 mx-auto mb-3 opacity-90 object-contain"
           />
-          <p className="text-stone-900 font-bold text-base">
+          <p className="text-stone-900 dark:text-[#F5F2E4] font-bold text-base">
             {busqueda || categoriaSeleccionada !== 'Todas'
               ? 'No se encontraron recetas con los filtros aplicados'
               : 'Todavía no hay recetas registradas'}
           </p>
-          <p className="text-stone-600 text-xs sm:text-sm mt-1 max-w-md mx-auto">
+          <p className="text-stone-600 dark:text-[#B8AFA6] text-xs sm:text-sm mt-1 max-w-md mx-auto">
             {busqueda || categoriaSeleccionada !== 'Todas'
-              ? 'Probá modificando o limpiando los criterios de búsqueda para encontrar lo que buscás.'
-              : 'Estandarizá las fichas técnicas del obrador vinculando tus ingredientes con precios de lista para costear pastas, empanadas y tartas al instante.'}
+              ? 'Probá modificando o limpiando los criterios de búsqueda.'
+              : 'Cargá tus recetas con ingredientes y precio para ver el costo y la ganancia al instante.'}
           </p>
           {busqueda || categoriaSeleccionada !== 'Todas' ? (
             <button
@@ -346,7 +288,7 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
                 setBusqueda('');
                 setCategoriaSeleccionada('Todas');
               }}
-              className="mt-4 px-3.5 py-2 text-xs font-semibold rounded-lg bg-stone-100 hover:bg-stone-200 active:bg-stone-300 text-stone-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela"
+              className="mt-4 px-3.5 py-2 text-xs font-semibold rounded-lg bg-stone-100 dark:bg-[#2E2925] hover:bg-stone-200 dark:hover:bg-[#3A332E] active:bg-stone-300 dark:active:bg-[#4A413B] active:scale-[0.98] text-stone-800 dark:text-[#F5F2E4] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               Limpiar filtros
             </button>
@@ -354,10 +296,10 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
             <button
               type="button"
               onClick={onAbrirNuevoModal}
-              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-bold rounded-lg bg-marca-tomate hover:bg-marca-tomate/90 active:bg-marca-tomate/95 text-white shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate focus-visible:ring-offset-2 active:scale-95"
+              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-bold rounded-lg bg-marca-tomate hover:bg-marca-tomate/90 active:bg-[#9f1f13] text-white shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#24201D] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
               </svg>
               <span>Cargar primera receta</span>
             </button>
@@ -387,43 +329,42 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
             const unidadVentaLegible =
               producto.unidadVenta === 'Porcion' ? 'Porción' : producto.unidadVenta;
 
-            // Precio de venta sugerido (+40% de margen estándar)
             const precioSugerido =
               costoProduccion > 0 ? Math.round((costoProduccion / 0.6) * 100) / 100 : 0;
 
             return (
               <li
                 key={producto.id}
-                className="bg-white/95 backdrop-blur-sm rounded-xl p-4 sm:p-5 shadow-sm border border-stone-200/60 hover:shadow-md transition-shadow space-y-3.5"
+                className={`${CLASE_TARJETA} p-4 sm:p-5 space-y-3.5`}
               >
-                {/* Cabecera del Producto */}
+                {/* Cabecera del producto */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-stone-100 text-stone-800 border border-stone-200">
+                    <div className="flex items-center gap-2 flex-wrap text-xs text-stone-600 dark:text-[#B8AFA6]">
+                      <span className="font-semibold text-stone-800 dark:text-[#E5DDD4]">
                         {producto.categoria}
                       </span>
-                      <span className="text-xs text-stone-500 font-medium">
-                        • Rinde: 1 {unidadVentaLegible}
-                      </span>
-                      <span className="text-xs text-stone-500 font-medium">
-                        • {producto.ingredientes.length}{' '}
+                      <span aria-hidden="true">·</span>
+                      <span>1 {unidadVentaLegible}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {producto.ingredientes.length}{' '}
                         {producto.ingredientes.length === 1 ? 'insumo' : 'insumos'}
                       </span>
                     </div>
-                    <h3 className="font-titular font-bold text-stone-900 text-lg sm:text-xl leading-snug">
+                    <h3 className="font-titular font-bold text-stone-900 dark:text-[#F5F2E4] text-lg sm:text-xl leading-snug">
                       {producto.nombre}
                     </h3>
                   </div>
 
-                  {/* Acciones de Edición y Baja con los 5 estados obligatorios */}
                   <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
                     {onEditar && (
                       <button
                         type="button"
                         onClick={() => onEditar(producto)}
+                        disabled={cargando}
                         aria-label={`Editar receta ${producto.nombre}`}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold text-marca-canela bg-stone-100 hover:bg-stone-200 active:bg-stone-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        className="px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold text-stone-800 dark:text-[#F5F2E4] bg-stone-100 dark:bg-[#2E2925] border border-stone-300/80 dark:border-[#4A413B] hover:bg-stone-200 dark:hover:bg-[#3A332E] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
                       >
                         Editar
                       </button>
@@ -432,8 +373,9 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
                       <button
                         type="button"
                         onClick={() => onEliminar(producto)}
+                        disabled={cargando}
                         aria-label={`Eliminar receta ${producto.nombre}`}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold text-marca-tomate bg-red-50 hover:bg-red-100 active:bg-red-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        className="px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold text-marca-tomate dark:text-[#F7A399] bg-red-50 dark:bg-[#3A1C19] border border-marca-tomate/25 dark:border-[#7A2F27] hover:bg-marca-tomate hover:text-white dark:hover:bg-marca-tomate dark:hover:text-white active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-tomate dark:focus-visible:ring-marca-tomateClaro disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
                       >
                         Eliminar
                       </button>
@@ -441,121 +383,99 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
                   </div>
                 </div>
 
-                {/* Métricas Financieras (Precio, Desglose de Costo, Margen) */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-[#FAF7EA]/80 rounded-xl border border-stone-200/70 text-left">
-                  {/* Precio Venta */}
-                  <div className="space-y-0.5">
-                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                      Precio Venta ({unidadVentaLegible})
-                    </span>
-                    <div className="font-titular text-xl sm:text-2xl font-bold text-marca-tomate">
-                      {formatearMoneda(producto.precioLista)}
-                    </div>
-                    {tieneIngredientes && precioSugerido > 0 && (
-                      <span className="text-[11px] text-stone-500 block">
-                        Sugerido (+40%): {formatearMoneda(precioSugerido)}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Desglose de Costos: MP + Gasto Fijo = Costo Total */}
-                  <div className="space-y-0.5 sm:border-x sm:border-stone-200/80 sm:px-3">
-                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                      Costo Total por {unidadVentaLegible}
+                {/* Franja de 3 columnas con divisores (sin tarjeta anidada) */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 pt-3 border-t border-stone-200 dark:border-[#3A332E] divide-y sm:divide-y-0 sm:divide-x divide-stone-200 dark:divide-[#3A332E] gap-y-3 sm:gap-y-0">
+                  {/* Costo */}
+                  <div className="pb-2 sm:pb-0 sm:pr-4 space-y-0.5">
+                    <span className="block text-xs font-semibold text-stone-600 dark:text-[#B8AFA6]">
+                      Costo
                     </span>
                     {tieneIngredientes ? (
                       <>
-                        <div className="font-titular text-lg sm:text-xl font-bold text-stone-800">
+                        <div className="font-titular text-lg sm:text-xl font-bold text-stone-900 dark:text-[#F5F2E4]">
                           {formatearMoneda(costoProduccion)}
                         </div>
-                        <span className="text-[11px] text-stone-500 block">
-                          {formatearMoneda(costoMP)} MP + {formatearMoneda(gastoFijoPorcion)} fijo
+                        <span className="text-[11px] text-stone-600 dark:text-[#B8AFA6] block">
+                          {formatearMoneda(costoMP)} ins. + {formatearMoneda(gastoFijoPorcion)} fijo
                         </span>
                       </>
                     ) : (
-                      <span className="text-xs font-semibold text-amber-700 block mt-1">
+                      <span className="text-xs font-semibold text-amber-700 dark:text-amber-300 block pt-1">
                         Sin insumos cargados
                       </span>
                     )}
                   </div>
 
-                  {/* Margen de Ganancia */}
-                  <div className="space-y-0.5 sm:pl-2">
-                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                      Margen de Ganancia
+                  {/* Precio */}
+                  <div className="py-2 sm:py-0 sm:px-4 space-y-0.5">
+                    <span className="block text-xs font-semibold text-stone-600 dark:text-[#B8AFA6]">
+                      Precio
+                    </span>
+                    <div className="font-titular text-lg sm:text-xl font-bold text-marca-tomate dark:text-marca-tomateClaro">
+                      {formatearMoneda(producto.precioLista)}
+                    </div>
+                    {tieneIngredientes && precioSugerido > 0 && (
+                      <span className="text-[11px] text-stone-600 dark:text-[#B8AFA6] block">
+                        Sugerido (+40%): {formatearMoneda(precioSugerido)}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Ganancia */}
+                  <div className="pt-2 sm:pt-0 sm:pl-4 space-y-0.5">
+                    <span className="block text-xs font-semibold text-stone-600 dark:text-[#B8AFA6]">
+                      Ganancia
                     </span>
                     {tieneIngredientes ? (
-                      <>
-                        <div className="flex items-baseline gap-1.5 flex-wrap">
-                          <span className="font-titular text-lg sm:text-xl font-bold text-stone-900">
-                            {formatearMoneda(margenPesos)}
-                          </span>
-                          <span className="text-xs font-semibold text-stone-600">
-                            ({margenPorcentaje}%)
-                          </span>
-                        </div>
-                        <div className="pt-0.5">
-                          {estadoMargen === 'SALUDABLE' && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#C0D873]/50 text-[#304000] border border-[#C0D873]">
-                              {margenPorcentaje >= 60 ? 'Alto' : 'Saludable'}
-                            </span>
-                          )}
-                          {estadoMargen === 'ADVERTENCIA' && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-marca-otono border border-marca-otono/30">
-                              Ajustado
-                            </span>
-                          )}
-                          {estadoMargen === 'PERDIDA' && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-marca-tomate border border-marca-tomate/30">
-                              En Pérdida
-                            </span>
-                          )}
-                        </div>
-                      </>
+                      <div className="flex items-baseline gap-1.5 flex-wrap">
+                        <span
+                          className={`font-titular text-lg sm:text-xl font-bold ${
+                            estadoMargen === 'PERDIDA'
+                              ? 'text-marca-tomate dark:text-marca-tomateClaro'
+                              : estadoMargen === 'ADVERTENCIA'
+                              ? 'text-marca-otono dark:text-[#FF9E6D]'
+                              : 'text-[#465800] dark:text-[#C0D873]'
+                          }`}
+                        >
+                          {formatearMoneda(margenPesos)}
+                        </span>
+                        <span className="text-xs font-semibold text-stone-600 dark:text-[#B8AFA6]">
+                          ({margenPorcentaje}%)
+                        </span>
+                      </div>
                     ) : (
-                      <span className="text-xs font-semibold text-stone-500 block mt-1">
-                        Sin costear
+                      <span className="text-xs font-semibold text-stone-600 dark:text-[#B8AFA6] block pt-1">
+                        —
                       </span>
                     )}
                   </div>
                 </div>
 
-                {/* Semáforo de Margen / Alertas */}
+                {/* Advertencia única (sin duplicar badge + banner) */}
                 {!tieneIngredientes && (
-                  <div
-                    role="status"
-                    className="flex items-center gap-2 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-lg"
-                  >
-                    <span>⚠️ Receta sin insumos cargados. Editá para asignar los ingredientes y calcular el costo.</span>
-                  </div>
+                  <p role="status" className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                    Sin insumos cargados — editá la receta para calcular su costo.
+                  </p>
                 )}
-
                 {tieneIngredientes && estadoMargen === 'PERDIDA' && (
-                  <div
-                    role="status"
-                    className="flex items-center gap-2 text-xs font-semibold text-marca-tomate bg-red-50 border border-marca-tomate/30 px-3 py-2 rounded-lg"
-                  >
-                    <span>⚠️ ¡Alerta! El costo de producción supera el precio de venta.</span>
-                  </div>
+                  <p role="status" className="text-xs font-semibold text-marca-tomate dark:text-[#F7A399]">
+                    En pérdida — el costo supera el precio de venta.
+                  </p>
                 )}
-
                 {tieneIngredientes && estadoMargen === 'ADVERTENCIA' && (
-                  <div
-                    role="status"
-                    className="flex items-center gap-2 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-lg"
-                  >
-                    <span>Margen ajustado (menor al 30%). Conviene revisar precios de lista o costos.</span>
-                  </div>
+                  <p role="status" className="text-xs font-medium text-marca-otono dark:text-[#FF9E6D]">
+                    Margen bajo (menor al 30%) — conviene revisar el precio o los costos.
+                  </p>
                 )}
 
-                {/* Botón para expandir/colapsar desglose de ingredientes */}
+                {/* Acordeón de fórmula de ingredientes (sin tarjeta anidada) */}
                 {producto.ingredientes.length > 0 && (
-                  <div className="pt-0.5">
+                  <div className="pt-1 border-t border-stone-200 dark:border-[#3A332E]">
                     <button
                       type="button"
                       onClick={() => toggleExpandir(producto.id)}
                       aria-expanded={expandida}
-                      className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold text-marca-canela hover:text-stone-900 active:text-stone-950 px-2 py-1 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela"
+                      className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-semibold text-marca-canela dark:text-marca-canelaClaro hover:text-stone-900 dark:hover:text-[#F5F2E4] active:opacity-80 px-1.5 py-1 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         className={`w-4 h-4 transition-transform duration-150 ${expandida ? 'rotate-90' : ''}`}
@@ -568,57 +488,54 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
                       </svg>
                       <span>
                         {expandida
-                          ? 'Ocultar fórmula de receta'
-                          : `Ver fórmula de receta (${producto.ingredientes.length} ${
-                              producto.ingredientes.length === 1 ? 'insumo' : 'insumos'
-                            })`}
+                          ? 'Ocultar ingredientes'
+                          : `Ver ingredientes (${producto.ingredientes.length})`}
                       </span>
                     </button>
 
                     {expandida && (
-                      <div className="mt-2 pl-3 border-l-2 border-marca-canela/40 space-y-2 text-xs bg-stone-50/70 p-3 rounded-lg">
-                        <div className="text-[11px] uppercase tracking-wider font-bold text-stone-500 mb-1">
-                          Insumos por 1 {unidadVentaLegible}
-                        </div>
-                        {producto.ingredientes.map((ing) => {
-                          const subtotal = ing.cantidad * ing.costoUnitario;
-                          return (
-                            <div
-                              key={ing.id || ing.materiaPrimaId}
-                              className="flex justify-between items-center py-1 border-b border-stone-200/50 last:border-0"
-                            >
-                              <div>
-                                <span className="font-semibold text-stone-800">
-                                  {ing.nombreMateriaPrima}
-                                </span>
-                                <span className="text-stone-500 ml-1.5">
-                                  ({ing.cantidad} {ing.unidadMedida} a {formatearMoneda(ing.costoUnitario)}/{ing.unidadMedida})
+                      <div className="mt-2 pt-2 border-t border-stone-200 dark:border-[#3A332E] space-y-1.5 text-xs">
+                        <div className="divide-y divide-stone-200 dark:divide-[#3A332E]">
+                          {producto.ingredientes.map((ing) => {
+                            const subtotal = ing.cantidad * ing.costoUnitario;
+                            return (
+                              <div
+                                key={ing.id || ing.materiaPrimaId}
+                                className="flex justify-between items-center py-1.5 gap-2"
+                              >
+                                <div className="min-w-0">
+                                  <span className="font-semibold text-stone-900 dark:text-[#F5F2E4]">
+                                    {ing.nombreMateriaPrima}
+                                  </span>
+                                  <span className="text-stone-600 dark:text-[#B8AFA6] ml-1.5">
+                                    ({ing.cantidad} {ing.unidadMedida} a {formatearMoneda(ing.costoUnitario)}/{ing.unidadMedida})
+                                  </span>
+                                </div>
+                                <span className="font-semibold text-stone-900 dark:text-[#F5F2E4] shrink-0">
+                                  {formatearMoneda(subtotal)}
                                 </span>
                               </div>
-                              <span className="font-semibold text-stone-900">
-                                {formatearMoneda(subtotal)}
-                              </span>
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
 
-                        <div className="flex justify-between items-center pt-1.5 border-t border-stone-200 font-medium text-stone-700">
-                          <span>Subtotal materias primas</span>
+                        <div className="flex justify-between items-center pt-2 border-t border-stone-200 dark:border-[#3A332E] font-medium text-stone-700 dark:text-[#D7CFC7]">
+                          <span>Subtotal insumos</span>
                           <span>{formatearMoneda(costoMP)}</span>
                         </div>
 
                         {gastoFijoPorcion > 0 && (
-                          <div className="flex justify-between items-center py-1.5 px-2 bg-amber-50 rounded border border-amber-200/70 text-amber-900 font-medium">
-                            <span className="flex items-center gap-1">
-                              <span>💡</span> Gasto fijo por porción
-                            </span>
-                            <span className="font-bold">+{formatearMoneda(gastoFijoPorcion)}</span>
+                          <div className="flex justify-between items-center text-stone-700 dark:text-[#D7CFC7]">
+                            <span>Costo fijo por unidad</span>
+                            <span>+{formatearMoneda(gastoFijoPorcion)}</span>
                           </div>
                         )}
 
-                        <div className="flex justify-between items-center pt-1 font-bold text-stone-900 border-t border-stone-300">
-                          <span>Costo Total Elaboración</span>
-                          <span className="text-sm font-bold text-marca-tomate">{formatearMoneda(costoProduccion)}</span>
+                        <div className="flex justify-between items-center pt-1.5 font-bold text-stone-900 dark:text-[#F5F2E4] border-t border-stone-300 dark:border-[#4A413B]">
+                          <span>Costo total</span>
+                          <span className="text-sm font-bold text-marca-tomate dark:text-marca-tomateClaro">
+                            {formatearMoneda(costoProduccion)}
+                          </span>
                         </div>
                       </div>
                     )}

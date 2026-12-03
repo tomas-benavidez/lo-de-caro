@@ -94,7 +94,7 @@ describe('Resiliencia de Listas y KPIs', () => {
   });
 
   describe('ListaVentasCobranzas', () => {
-    it('renderiza el importe monetario de resumen.totalFacturado en "Total Facturado" y no ventas.length', () => {
+    it('renderiza el importe monetario de resumen.totalFacturado en "Total vendido" y no ventas.length', () => {
       const resumen: ResumenFinancieroVentas = {
         totalFacturado: 19500,
         totalCobrado: 19500,
@@ -118,8 +118,8 @@ describe('Resiliencia de Listas y KPIs', () => {
         />
       );
 
-      const labelTotalFacturado = screen.getByText('Total Facturado');
-      const tarjetaKpi = labelTotalFacturado.closest('div')?.parentElement as HTMLElement;
+      const labelTotalVendido = screen.getByText('Total vendido');
+      const tarjetaKpi = labelTotalVendido.closest('div')?.parentElement as HTMLElement;
       expect(tarjetaKpi).toBeTruthy();
 
       expect(
@@ -131,7 +131,7 @@ describe('Resiliencia de Listas y KPIs', () => {
   });
 
   describe('ListaMateriasPrimas', () => {
-    it('mantiene la lista visible y muestra banner no destructivo con "Reintentar" cuando hay datos y error', async () => {
+    it('mantiene la lista visible, muestra "Dinero en insumos" y banner no destructivo con "Reintentar" cuando hay datos y error', async () => {
       const user = userEvent.setup();
       const onReintentar = vi.fn();
 
@@ -145,6 +145,7 @@ describe('Resiliencia de Listas y KPIs', () => {
         />
       );
 
+      expect(screen.getByText('Dinero en insumos')).toBeInTheDocument();
       expect(screen.getByText('Harina 0000')).toBeInTheDocument();
       const alerta = screen.getByRole('alert');
       expect(alerta).toHaveTextContent('No se pudo actualizar el stock');
@@ -167,7 +168,7 @@ describe('Resiliencia de Listas y KPIs', () => {
 
       expect(screen.getByText('Error de conexión')).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent('Sin conexión inicial');
-      expect(screen.queryByText('Insumos & Despensa')).not.toBeInTheDocument();
+      expect(screen.queryByText('Materias Primas')).not.toBeInTheDocument();
     });
   });
 
@@ -207,7 +208,7 @@ describe('Resiliencia de Listas y KPIs', () => {
 
       expect(screen.getByText('Error al cargar recetas')).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent('Fallo crítico de recetas');
-      expect(screen.queryByText('Recetas y Costeo de Congelados')).not.toBeInTheDocument();
+      expect(screen.queryByText('Recetas')).not.toBeInTheDocument();
     });
   });
 
@@ -251,9 +252,7 @@ describe('Resiliencia de Listas y KPIs', () => {
         screen.getByText('Error al cargar producción y freezer')
       ).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent('Sin datos de producción');
-      expect(
-        screen.queryByText('Producción y Stock de Congelados')
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText('Producción')).not.toBeInTheDocument();
     });
   });
 });
