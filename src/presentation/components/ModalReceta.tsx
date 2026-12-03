@@ -67,6 +67,7 @@ interface BorradorReceta {
   modoCarga?: ModoCargaIngredientes;
   tanda?: EstadoTandaReceta;
   resumenTandaAplicada?: string | null;
+  omitidosSubPrecisionTanda?: string[];
 }
 
 const VALOR_OTRA_CATEGORIA = '__OTRA_CATEGORIA__';
@@ -127,6 +128,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
   const [modoCarga, setModoCarga] = useState<ModoCargaIngredientes>('unidad');
   const [estadoTanda, setEstadoTanda] = useState<EstadoTandaReceta>(clonarTandaInicial);
   const [resumenTandaAplicada, setResumenTandaAplicada] = useState<string | null>(null);
+  const [omitidosSubPrecisionTanda, setOmitidosSubPrecisionTanda] = useState<string[]>([]);
 
   // Estados temporales para la fila de agregar ingrediente en modo normal
   const [materiaSeleccionadaId, setMateriaSeleccionadaId] = useState('');
@@ -228,6 +230,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
         modoCarga: 'unidad',
         tanda: clonarTandaInicial(),
         resumenTandaAplicada: null,
+        omitidosSubPrecisionTanda: [],
       };
     }
 
@@ -248,6 +251,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
         modoCarga: 'unidad',
         tanda: clonarTandaInicial(),
         resumenTandaAplicada: null,
+        omitidosSubPrecisionTanda: [],
       };
     }
 
@@ -263,6 +267,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
       modoCarga: 'unidad',
       tanda: clonarTandaInicial(),
       resumenTandaAplicada: null,
+      omitidosSubPrecisionTanda: [],
     };
   }, [productoAEditar, recetaDuplicarActiva, resolverEstadoCategoria]);
 
@@ -290,7 +295,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
 
     if (claveInicializada === claveInicializacionActual) return;
 
-    const borrador = leerBorrador();
+    const borrador = esDuplicacion ? null : leerBorrador();
     let iniciales: BorradorReceta;
     if (borrador) {
       const esPersonalizada = Boolean(borrador.usandoCategoriaPersonalizada);
@@ -314,6 +319,9 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
         modoCarga: borrador.modoCarga === 'tanda' ? 'tanda' : 'unidad',
         tanda: normalizarEstadoTanda(borrador.tanda),
         resumenTandaAplicada: borrador.resumenTandaAplicada ?? null,
+        omitidosSubPrecisionTanda: Array.isArray(borrador.omitidosSubPrecisionTanda)
+          ? borrador.omitidosSubPrecisionTanda
+          : [],
       };
     } else {
       iniciales = construirValoresPorDefecto();
@@ -334,6 +342,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
     setModoCarga(iniciales.modoCarga ?? 'unidad');
     setEstadoTanda(normalizarEstadoTanda(iniciales.tanda));
     setResumenTandaAplicada(iniciales.resumenTandaAplicada ?? null);
+    setOmitidosSubPrecisionTanda(iniciales.omitidosSubPrecisionTanda ?? []);
     marcarBorradorRestaurado(Boolean(borrador));
     snapshotInicialRef.current = JSON.stringify(iniciales);
     setClaveInicializada(claveInicializacionActual);
@@ -342,6 +351,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
     return () => clearTimeout(timer);
   }, [
     abierto,
+    esDuplicacion,
     claveInicializada,
     claveInicializacionActual,
     leerBorrador,
@@ -365,6 +375,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
       modoCarga,
       tanda: estadoTanda,
       resumenTandaAplicada,
+      omitidosSubPrecisionTanda,
     };
     if (JSON.stringify(actual) === snapshotInicialRef.current) return;
     guardarBorrador(actual);
@@ -383,6 +394,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
     modoCarga,
     estadoTanda,
     resumenTandaAplicada,
+    omitidosSubPrecisionTanda,
     guardarBorrador,
   ]);
 
@@ -412,6 +424,7 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
     setModoCarga(defaults.modoCarga ?? 'unidad');
     setEstadoTanda(normalizarEstadoTanda(defaults.tanda));
     setResumenTandaAplicada(defaults.resumenTandaAplicada ?? null);
+    setOmitidosSubPrecisionTanda(defaults.omitidosSubPrecisionTanda ?? []);
     setErrorValidacion(null);
     snapshotInicialRef.current = JSON.stringify(defaults);
     primerInputRef.current?.focus();
@@ -626,11 +639,13 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
 
   const handleAplicarDesdeTanda = (
     ingredientesProrrateados: { materiaPrimaId: string; cantidad: number }[],
-    resumenTanda: string
+    resumenTanda: string,
+    omitidosSubPrecision: string[] = []
   ) => {
     setErrorValidacion(null);
     setIngredientes(ingredientesProrrateados);
     setResumenTandaAplicada(resumenTanda);
+    setOmitidosSubPrecisionTanda(omitidosSubPrecision);
     setModoCarga('unidad');
   };
 
@@ -1000,6 +1015,19 @@ export const ModalReceta: React.FC<ModalRecetaProps> = ({
                   >
                     Cantidades calculadas desde tanda de {resumenTandaAplicada}. Revisá los
                     valores o sumá insumos fijos (ej. tapas o bandejas) antes de guardar.
+                  </div>
+                )}
+
+                {omitidosSubPrecisionTanda.length > 0 && (
+                  <div
+                    role="alert"
+                    className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-400/70 dark:border-amber-600/60 rounded-xl text-xs text-amber-950 dark:text-amber-200 font-medium"
+                  >
+                    Se omitieron al aplicar por quedar por debajo de 0.0001 por 1{' '}
+                    {unidadVentaLegible}:{' '}
+                    <strong>{omitidosSubPrecisionTanda.join(', ')}</strong>. Podés volver a
+                    la tanda y cargarlos en una unidad más chica (g o ml) o sumarlos
+                    manualmente.
                   </div>
                 )}
 

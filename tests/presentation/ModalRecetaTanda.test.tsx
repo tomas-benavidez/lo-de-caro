@@ -267,8 +267,15 @@ describe('ModalReceta (tanda, conversión, categorías abiertas, duplicación) y
     expect(alerta).toHaveTextContent(/Sal fina/i);
     expect(alerta).toHaveTextContent(/0\.0001/);
 
-    // Aplicar excluye el ítem con cantidadPorUnidad <= 0 (Sal fina)
+    // Aplicar excluye el ítem con cantidadPorUnidad <= 0 (Sal fina) pero mantiene advertencia en pantalla de revisión
     await user.click(screen.getByRole('button', { name: 'Aplicar y revisar receta' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Cantidades calculadas desde tanda de 2 Porción. Revisá los valores o sumá insumos fijos (ej. tapas o bandejas) antes de guardar.'
+    );
+    const alertaRevision = screen.getByRole('alert');
+    expect(alertaRevision).toHaveTextContent(/Sal fina/i);
+    expect(alertaRevision).toHaveTextContent(/0\.0001/);
+
     await user.click(screen.getByRole('button', { name: 'Crear Receta' }));
 
     await waitFor(() => {
@@ -282,6 +289,29 @@ describe('ModalReceta (tanda, conversión, categorías abiertas, duplicación) y
         { materiaPrimaId: 'mp-queso-gramos', cantidad: 750 },
       ]
     );
+  });
+
+  it('c2) rechaza en tanda una cantidad menor a 0.0001 que redondearía a 0 sin insertar fila vacía', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ModalReceta
+        abierto={true}
+        materiasPrimas={MATERIAS_BASE}
+        onCerrar={vi.fn()}
+        onGuardar={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Calcular desde tanda' }));
+    await user.type(screen.getByLabelText(/¿Cuántas Porción salieron\?/i), '2');
+
+    await seleccionarEnBuscable(user, 'Insumo de la tanda', 'Muzzarella');
+    await user.type(screen.getByLabelText('Cantidad usada'), '0.00001');
+    await user.click(screen.getByRole('button', { name: 'Sumar insumo a la tanda' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/0\.0001/);
+    expect(screen.queryByText(/Usado en tanda:/i)).not.toBeInTheDocument();
   });
 
   it('d) permite crear un insumo nuevo en el acto (+ Nuevo insumo) dentro de modo tanda y usarlo inmediatamente', async () => {
@@ -498,5 +528,62 @@ describe('ModalReceta (tanda, conversión, categorías abiertas, duplicación) y
     expect(screen.getByLabelText(/¿Cuántas Bandeja salieron\?/i)).toHaveValue(4);
     expect(screen.getByText(/Usado en tanda: 2 kg/)).toBeInTheDocument();
     expect(screen.getByText(/0\.5 kg \(500 g\)/)).toBeInTheDocument();
+  });
+
+  it('g) al duplicar una receta ignora un borrador previo de receta_nuevo en localStorage y precarga recetaBaseDuplicar', () => {
+    window.localStorage.setItem(
+      'lo_de_caro_borrador_receta_nuevo',
+      JSON.stringify({
+        datos: {
+          nombre: 'Borrador viejo sin terminar',
+          categoria: 'Tartas',
+          unidadVenta: 'Porcion',
+          precioLista: '9999',
+          stockMinimo: '1',
+          ingredientes: [],
+          modoCarga: 'tanda',
+        },
+        guardadoEn: Date.now(),
+      })
+    );
+
+    const recetaOriginal: Producto = {
+      id: 'prod-orig-dup',
+      nombre: 'Sorrentinos de Calabaza',
+      categoria: 'Pastas Rellenas',
+      unidadVenta: 'Porcion',
+      precioLista: 6800,
+      stockActual: 12,
+      stockMinimo: 4,
+      activo: true,
+      ingredientes: [
+        {
+          materiaPrimaId: 'mp-muzza',
+          nombreMateriaPrima: 'Muzzarella',
+          cantidad: 0.25,
+          unidadMedida: 'kg',
+          costoUnitario: 6500,
+        },
+      ],
+    };
+
+    render(
+      <ModalReceta
+        abierto={true}
+        recetaBaseDuplicar={recetaOriginal}
+        materiasPrimas={MATERIAS_BASE}
+        onCerrar={vi.fn()}
+        onGuardar={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(screen.getByRole('heading', { name: 'Duplicar receta' })).toBeInTheDocument();
+    expect(screen.queryByText('Borrador restaurado')).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Nombre del Producto/i)).toHaveValue(
+      'Sorrentinos de Calabaza (Copia)'
+    );
+    expect(screen.getByLabelText('Categoría')).toHaveValue('Pastas Rellenas');
+    expect(screen.getByLabelText(/Precio de venta/i)).toHaveValue(6800);
+    expect(screen.getByText(/0\.25 kg \(250 g\)/)).toBeInTheDocument();
   });
 });

@@ -50,7 +50,8 @@ export interface CalculadoraTandaRecetaProps {
   onMateriaCreada?: (materia: MateriaPrima) => void;
   onAplicar: (
     ingredientesProrrateados: { materiaPrimaId: string; cantidad: number }[],
-    resumenTanda: string
+    resumenTanda: string,
+    omitidosSubPrecision?: string[]
   ) => void;
 }
 
@@ -214,6 +215,15 @@ export const CalculadoraTandaReceta: React.FC<CalculadoraTandaRecetaProps> = ({
       ? unidadCaptura
       : materiaSeleccionada.unidadMedida;
 
+    const cantidadRedondeada = Math.round(cantidad * 10000) / 10000;
+    if (cantidadRedondeada <= 0) {
+      setErrorLocal(
+        `La cantidad usada es menor al mínimo permitido (0.0001 ${unidadElegida}).`
+      );
+      inputCantidadRef.current?.focus();
+      return;
+    }
+
     const existenteIdx = estado.ingredientes.findIndex(
       (i) => i.materiaPrimaId === materiaSeleccionada.id
     );
@@ -225,7 +235,7 @@ export const CalculadoraTandaReceta: React.FC<CalculadoraTandaRecetaProps> = ({
       if (actual.unidadCaptura === unidadElegida) {
         nuevosIngredientes[existenteIdx] = {
           ...actual,
-          cantidadUsada: Math.round((actual.cantidadUsada + cantidad) * 10000) / 10000,
+          cantidadUsada: Math.round((actual.cantidadUsada + cantidadRedondeada) * 10000) / 10000,
         };
       } else {
         const factorActual = obtenerFactorConversion(
@@ -240,7 +250,7 @@ export const CalculadoraTandaReceta: React.FC<CalculadoraTandaRecetaProps> = ({
           setErrorLocal('La unidad elegida no es compatible con este insumo.');
           return;
         }
-        const totalBase = actual.cantidadUsada * factorActual + cantidad * factorNuevo;
+        const totalBase = actual.cantidadUsada * factorActual + cantidadRedondeada * factorNuevo;
         nuevosIngredientes[existenteIdx] = {
           materiaPrimaId: materiaSeleccionada.id,
           cantidadUsada: Math.round(totalBase * 10000) / 10000,
@@ -252,7 +262,7 @@ export const CalculadoraTandaReceta: React.FC<CalculadoraTandaRecetaProps> = ({
         ...estado.ingredientes,
         {
           materiaPrimaId: materiaSeleccionada.id,
-          cantidadUsada: Math.round(cantidad * 10000) / 10000,
+          cantidadUsada: cantidadRedondeada,
           unidadCaptura: unidadElegida,
         },
       ];
@@ -365,12 +375,17 @@ export const CalculadoraTandaReceta: React.FC<CalculadoraTandaRecetaProps> = ({
         ? `${formatearNumeroCorto(cantidadRendidaNum)} piezas (${formatearNumeroCorto(rendimientoEfectivo)} ${unidadVentaLegible})`
         : `${formatearNumeroCorto(rendimientoEfectivo)} ${unidadVentaLegible}`;
 
+    const nombresOmitidos = itemsSubPrecision.map(
+      (item) => mapaMaterias.get(item.materiaPrimaId)?.nombre || 'Insumo'
+    );
+
     onAplicar(
       prorrateadosValidos.map((item) => ({
         materiaPrimaId: item.materiaPrimaId,
         cantidad: item.cantidadPorUnidad,
       })),
-      resumen
+      resumen,
+      nombresOmitidos
     );
   };
 
