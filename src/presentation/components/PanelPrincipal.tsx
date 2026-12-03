@@ -311,6 +311,7 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
   // Estados para el módulo de Recetas y Costeo
   const [modalRecetaAbierto, setModalRecetaAbierto] = useState(false);
   const [productoAEditar, setProductoAEditar] = useState<Producto | null>(null);
+  const [productoADuplicar, setProductoADuplicar] = useState<Producto | null>(null);
   const [productoAEliminar, setProductoAEliminar] = useState<Producto | null>(null);
   const [confirmandoEliminacionReceta, setConfirmandoEliminacionReceta] = useState(false);
   const [errorEliminacionReceta, setErrorEliminacionReceta] = useState<string | null>(null);
@@ -469,6 +470,7 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
         return;
       }
       case 'receta': {
+        setProductoADuplicar(null);
         if (!entidadId) {
           setProductoAEditar(null);
           setModalRecetaAbierto(true);
@@ -744,20 +746,45 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
     setErrorEliminacion(null);
   }, [confirmandoEliminacion]);
 
+  // Categorías únicas existentes en las recetas para sugerencias abiertas
+  const categoriasExistentes = useMemo(() => {
+    const vistas = new Set<string>();
+    const resultado: string[] = [];
+    for (const prod of productos) {
+      const limpia = prod.categoria.trim();
+      if (!limpia) continue;
+      const clave = limpia.toLowerCase();
+      if (!vistas.has(clave)) {
+        vistas.add(clave);
+        resultado.push(limpia);
+      }
+    }
+    return resultado;
+  }, [productos]);
+
   // Handlers para el módulo de Recetas y Costeo
   const handleAbrirNuevaReceta = () => {
     setProductoAEditar(null);
+    setProductoADuplicar(null);
     setModalRecetaAbierto(true);
   };
 
   const handleAbrirEditarReceta = (producto: Producto) => {
+    setProductoADuplicar(null);
     setProductoAEditar(producto);
+    setModalRecetaAbierto(true);
+  };
+
+  const handleAbrirDuplicarReceta = (producto: Producto) => {
+    setProductoAEditar(null);
+    setProductoADuplicar(producto);
     setModalRecetaAbierto(true);
   };
 
   const handleCerrarModalReceta = useCallback(() => {
     setModalRecetaAbierto(false);
     setProductoAEditar(null);
+    setProductoADuplicar(null);
   }, []);
 
   const handleGuardarReceta = async (
@@ -1335,6 +1362,7 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
             onConfigurarGastoFijo={handleAbrirConfigurarGastoFijo}
             onAbrirNuevoModal={handleAbrirNuevaReceta}
             onEditar={handleAbrirEditarReceta}
+            onDuplicar={handleAbrirDuplicarReceta}
             onEliminar={handleAbrirEliminarReceta}
             onReintentar={recargarRecetas}
           />
@@ -1432,12 +1460,15 @@ export const PanelPrincipal: React.FC<PanelPrincipalProps> = ({
         onCancelar={handleCancelarEliminacion}
       />
 
-      {/* Modal accesible de nueva / edición de receta y costeo */}
+      {/* Modal accesible de nueva / duplicación / edición de receta y costeo */}
       <ModalReceta
         abierto={modalRecetaAbierto}
         productoAEditar={productoAEditar}
+        recetaBaseDuplicar={productoADuplicar}
+        categoriasExistentes={categoriasExistentes}
         materiasPrimas={materiasPrimas}
         gastoFijoPorcion={configuracion.gastoFijoPorcion}
+        onCrearMateriaPrima={crearMateriaPrima}
         onCerrar={handleCerrarModalReceta}
         onGuardar={handleGuardarReceta}
       />
