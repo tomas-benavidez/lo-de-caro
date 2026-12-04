@@ -1,9 +1,15 @@
-import React, { useState, useMemo } from 'react';
-import { Producto, CategoriaProducto } from '../../domain/models/producto.ts';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Producto,
+  CategoriaProducto,
+  CATEGORIAS_PRODUCTO_BASE,
+  formatearUnidadVenta,
+} from '../../domain/models/producto.ts';
 import {
   calcularCostoReceta,
   calcularMargenGanancia,
   clasificarMargen,
+  formatearCantidadLegible,
 } from '../../domain/services/calculadorCostos.ts';
 import { Boton } from './Boton.tsx';
 
@@ -15,6 +21,7 @@ export interface ListaRecetasProps {
   onConfigurarGastoFijo?: () => void;
   onAbrirNuevoModal: () => void;
   onEditar?: (producto: Producto) => void;
+  onDuplicar?: (producto: Producto) => void;
   onEliminar?: (producto: Producto) => void;
   onReintentar?: () => void;
 }
@@ -34,15 +41,6 @@ function formatearMoneda(valor: number): string {
   }).format(valor);
 }
 
-const CATEGORIAS_FILTRO: (CategoriaProducto | 'Todas')[] = [
-  'Todas',
-  'Pastas Rellenas',
-  'Pastas Lisas',
-  'Empanadas',
-  'Tartas',
-  'Salsas',
-];
-
 /**
  * Listado, filtrado y costeo de recetas con precio, costo por unidad,
  * ganancia y fórmula de ingredientes desplegable.
@@ -55,12 +53,45 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
   onConfigurarGastoFijo,
   onAbrirNuevoModal,
   onEditar,
+  onDuplicar,
   onEliminar,
   onReintentar,
 }) => {
   const [busqueda, setBusqueda] = useState('');
   const [categoriaSeleccionada, setCategoriaSeleccionada] = useState<CategoriaProducto | 'Todas'>('Todas');
   const [recetasExpandidas, setRecetasExpandidas] = useState<Record<string, boolean>>({});
+
+  const categoriasFiltro = useMemo<(CategoriaProducto | 'Todas')[]>(() => {
+    const presentes = new Set<string>();
+    for (const p of productos) {
+      const cat = p.categoria.trim();
+      if (cat) presentes.add(cat);
+    }
+
+    const basePresentes: string[] = [];
+    const baseSet = new Set<string>(CATEGORIAS_PRODUCTO_BASE);
+    for (const catBase of CATEGORIAS_PRODUCTO_BASE) {
+      if (presentes.has(catBase)) {
+        basePresentes.push(catBase);
+      }
+    }
+
+    const personalizadas = Array.from(presentes)
+      .filter((cat) => !baseSet.has(cat))
+      .sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+
+    return ['Todas', ...basePresentes, ...personalizadas];
+  }, [productos]);
+
+  // Si la categoría filtrada desaparece al eliminar o editar recetas, volver a 'Todas'
+  useEffect(() => {
+    if (
+      categoriaSeleccionada !== 'Todas' &&
+      !categoriasFiltro.includes(categoriaSeleccionada)
+    ) {
+      setCategoriaSeleccionada('Todas');
+    }
+  }, [categoriaSeleccionada, categoriasFiltro]);
 
   const toggleExpandir = (id: string) => {
     setRecetasExpandidas((prev) => ({
@@ -79,7 +110,8 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
         );
 
       const coincideCategoria =
-        categoriaSeleccionada === 'Todas' || producto.categoria === categoriaSeleccionada;
+        categoriaSeleccionada === 'Todas' ||
+        producto.categoria.trim() === categoriaSeleccionada;
 
       return coincideBusqueda && coincideCategoria;
     });
@@ -237,12 +269,12 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
         role="group"
         aria-label="Filtrar por categoría"
       >
-        {CATEGORIAS_FILTRO.map((cat) => {
+        {categoriasFiltro.map((cat) => {
           const seleccionada = categoriaSeleccionada === cat;
           const cantidadEnCategoria =
             cat === 'Todas'
               ? productos.length
-              : productos.filter((p) => p.categoria === cat).length;
+              : productos.filter((p) => p.categoria.trim() === cat).length;
 
           return (
             <button
@@ -326,8 +358,7 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
               producto.precioLista
             );
             const expandida = Boolean(recetasExpandidas[producto.id]);
-            const unidadVentaLegible =
-              producto.unidadVenta === 'Porcion' ? 'Porción' : producto.unidadVenta;
+            const unidadVentaLegible = formatearUnidadVenta(producto.unidadVenta);
 
             const precioSugerido =
               costoProduccion > 0 ? Math.round((costoProduccion / 0.6) * 100) / 100 : 0;
@@ -357,7 +388,7 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
                     </h3>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                  <div className="flex items-center flex-wrap gap-2 shrink-0 self-start sm:self-center">
                     {onEditar && (
                       <button
                         type="button"
@@ -367,6 +398,17 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
                         className="px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold text-stone-800 dark:text-[#F5F2E4] bg-stone-100 dark:bg-[#2E2925] border border-stone-300/80 dark:border-[#4A413B] hover:bg-stone-200 dark:hover:bg-[#3A332E] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
                       >
                         Editar
+                      </button>
+                    )}
+                    {onDuplicar && (
+                      <button
+                        type="button"
+                        onClick={() => onDuplicar(producto)}
+                        disabled={cargando}
+                        aria-label={`Duplicar receta ${producto.nombre}`}
+                        className="px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold text-marca-canela dark:text-marca-canelaClaro bg-white dark:bg-[#24201D] border border-marca-canela/40 dark:border-marca-canelaClaro/40 hover:bg-marca-canela/10 dark:hover:bg-marca-canelaClaro/15 active:bg-marca-canela/20 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-canela dark:focus-visible:ring-marca-canelaClaro disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+                      >
+                        Duplicar
                       </button>
                     )}
                     {onEliminar && (
@@ -508,7 +550,8 @@ export const ListaRecetas: React.FC<ListaRecetasProps> = ({
                                     {ing.nombreMateriaPrima}
                                   </span>
                                   <span className="text-stone-600 dark:text-[#B8AFA6] ml-1.5">
-                                    ({ing.cantidad} {ing.unidadMedida} a {formatearMoneda(ing.costoUnitario)}/{ing.unidadMedida})
+                                    ({formatearCantidadLegible(ing.cantidad, ing.unidadMedida)} a{' '}
+                                    {formatearMoneda(ing.costoUnitario)}/{ing.unidadMedida})
                                   </span>
                                 </div>
                                 <span className="font-semibold text-stone-900 dark:text-[#F5F2E4] shrink-0">
