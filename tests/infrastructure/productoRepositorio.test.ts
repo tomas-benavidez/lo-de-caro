@@ -488,4 +488,131 @@ describe('ProductoRepositorio & Mapeadores', () => {
       );
     });
   });
+
+  describe('Categorías personalizadas y nuevas unidades de venta', () => {
+    it('debe recortar espacios en categoria al mapear a fila y aceptar categorías personalizadas y unidades Bandeja, Caja, Media Docena', () => {
+      const filaBandeja = mapearProductoAFila({
+        nombre: '  Vitel Toné Navideño  ',
+        categoria: '  Evento Navideño  ',
+        unidadVenta: 'Bandeja',
+        precioLista: 25000,
+      });
+
+      expect(filaBandeja.nombre).toBe('Vitel Toné Navideño');
+      expect(filaBandeja.categoria).toBe('Evento Navideño');
+      expect(filaBandeja.unidad_venta).toBe('Bandeja');
+
+      const filaCaja = mapearProductoAFila({
+        nombre: 'Box Degustación',
+        categoria: 'Especiales / Eventos',
+        unidadVenta: 'Caja',
+        precioLista: 18000,
+      });
+      expect(filaCaja.unidad_venta).toBe('Caja');
+
+      const filaMediaDocena = mapearProductoAFila({
+        nombre: 'Empanadas de Carne',
+        categoria: 'Empanadas',
+        unidadVenta: 'Media Docena',
+        precioLista: 6500,
+      });
+      expect(filaMediaDocena.unidad_venta).toBe('Media Docena');
+    });
+
+    it('debe recortar espacios en categoria al crear un producto vía RPC guardar_receta', async () => {
+      const productoCreadoFila: ProductoFila = {
+        id: 'prod-navidad',
+        nombre: 'Pionono Especial',
+        categoria: 'Evento Navideño',
+        unidad_venta: 'Bandeja',
+        precio_lista: 19000,
+        stock_actual: 0,
+        stock_minimo: 2,
+        activo: true,
+        receta_ingredientes: [],
+      };
+
+      const supabaseMock = {
+        rpc: vi.fn().mockResolvedValue({ data: 'prod-navidad', error: null }),
+        from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({
+                data: productoCreadoFila,
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      };
+
+      const repo = new ProductoRepositorio(supabaseMock as unknown as never);
+      const creado = await repo.crear({
+        nombre: 'Pionono Especial',
+        categoria: '  Evento Navideño  ',
+        unidadVenta: 'Bandeja',
+        precioLista: 19000,
+        stockMinimo: 2,
+      });
+
+      expect(supabaseMock.rpc).toHaveBeenCalledWith(
+        'guardar_receta',
+        expect.objectContaining({
+          p_categoria: 'Evento Navideño',
+          p_unidad_venta: 'Bandeja',
+        })
+      );
+      expect(creado.categoria).toBe('Evento Navideño');
+      expect(creado.unidadVenta).toBe('Bandeja');
+    });
+
+    it('debe recortar espacios en categoria al actualizar un producto vía RPC guardar_receta', async () => {
+      const productoActualizadoFila: ProductoFila = {
+        id: 'prod-navidad',
+        nombre: 'Pionono Especial',
+        categoria: 'Evento Navideño',
+        unidad_venta: 'Caja',
+        precio_lista: 21000,
+        stock_actual: 3,
+        stock_minimo: 2,
+        activo: true,
+        receta_ingredientes: [],
+      };
+
+      const supabaseMock = {
+        rpc: vi.fn().mockResolvedValue({ data: 'prod-navidad', error: null }),
+        from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({
+                data: productoActualizadoFila,
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      };
+
+      const repo = new ProductoRepositorio(supabaseMock as unknown as never);
+      await repo.actualizar(
+        'prod-navidad',
+        {
+          nombre: 'Pionono Especial',
+          categoria: '  Evento Navideño  ',
+          unidadVenta: 'Caja',
+          precioLista: 21000,
+          stockMinimo: 2,
+        },
+        []
+      );
+
+      expect(supabaseMock.rpc).toHaveBeenCalledWith(
+        'guardar_receta',
+        expect.objectContaining({
+          p_categoria: 'Evento Navideño',
+          p_unidad_venta: 'Caja',
+        })
+      );
+    });
+  });
 });
