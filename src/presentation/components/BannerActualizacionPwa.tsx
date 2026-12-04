@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
 import { Boton } from './Boton.tsx';
 
+const INTERVALO_MINIMO_ACTUALIZACION_MS = 30_000;
+
 export interface BannerActualizacionPwaProps {
   oculto?: boolean;
 }
@@ -9,6 +11,7 @@ export interface BannerActualizacionPwaProps {
 /**
  * Aviso discreto cuando existe una nueva versión del Service Worker lista para activar,
  * evitando recargas automáticas mientras se editan formularios.
+ * Consulta actualizaciones al volver a primer plano, recuperar foco o reconectar.
  */
 export const BannerActualizacionPwa: React.FC<BannerActualizacionPwaProps> = ({
   oculto = false,
@@ -18,12 +21,57 @@ export const BannerActualizacionPwa: React.FC<BannerActualizacionPwaProps> = ({
   const actualizarSwRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);
 
   useEffect(() => {
+    let desmontado = false;
+    let registroSw: ServiceWorkerRegistration | null = null;
+    let ultimaVerificacion = 0;
+
+    const verificarActualizacion = () => {
+      if (desmontado || !registroSw) {
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
+      const ahora = Date.now();
+      if (ahora - ultimaVerificacion < INTERVALO_MINIMO_ACTUALIZACION_MS) {
+        return;
+      }
+      ultimaVerificacion = ahora;
+      void registroSw.update().catch(() => {
+        // Ignorar fallos transitorios de red al buscar actualizaciones
+      });
+    };
+
+    const manejarCambioVisibilidad = () => {
+      if (document.visibilityState === 'visible') {
+        verificarActualizacion();
+      }
+    };
+
     const actualizarSW = registerSW({
       onNeedRefresh() {
-        setActualizacionDisponible(true);
+        if (!desmontado) {
+          setActualizacionDisponible(true);
+        }
+      },
+      onRegisteredSW(_swScriptUrl, registro) {
+        if (!desmontado && registro) {
+          registroSw = registro;
+        }
       },
     });
     actualizarSwRef.current = actualizarSW;
+
+    document.addEventListener('visibilitychange', manejarCambioVisibilidad);
+    window.addEventListener('focus', verificarActualizacion);
+    window.addEventListener('online', verificarActualizacion);
+
+    return () => {
+      desmontado = true;
+      document.removeEventListener('visibilitychange', manejarCambioVisibilidad);
+      window.removeEventListener('focus', verificarActualizacion);
+      window.removeEventListener('online', verificarActualizacion);
+    };
   }, []);
 
   if (!actualizacionDisponible || oculto) {
